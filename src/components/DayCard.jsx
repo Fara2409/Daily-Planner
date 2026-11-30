@@ -36,7 +36,12 @@ export default function DayCard({ iso, tasks, isToday, names, t, onAdd, onEdit, 
                   <span className="task__meta">
                     {task.time && <span>{task.time}</span>}
                     {task.remindAt && <span title={t('remind')}>🔔</span>}
-                    {task.repeat && <span title={t(task.repeat)}>↻ {t(task.repeat)}</span>}
+                    {task.repeat && (
+                      <span title={t(task.repeat)}>
+                        ↻ {t(task.repeat)}
+                        {task.repeatUntil && ` · ${t('untilDate').replace('{date}', names.dayMonth(fromISO(task.repeatUntil)))}`}
+                      </span>
+                    )}
                   </span>
                 </button>
               </li>

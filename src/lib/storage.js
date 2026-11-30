@@ -46,6 +46,7 @@ export function newTask(date) {
     time: '',        // 'HH:MM' или '' — время дела, если есть
     remindAt: '',    // 'YYYY-MM-DDTHH:MM' или '' — когда напомнить
     repeat: null,    // null | 'daily' | 'weekly' | 'monthly' | 'yearly'
+    repeatUntil: '', // 'YYYY-MM-DD' — до какого дня действует повтор ('' = бессрочно)
     doneDates: [],   // дни, в которые дело отмечено выполненным
     tz: Intl.DateTimeFormat().resolvedOptions().timeZone, // часовой пояс (нужен серверу для уведомлений)
     createdAt: new Date().toISOString(),

@@ -70,7 +70,7 @@ export default function Planner({ user, lang, setLang, t }) {
   };
 
   const list = tasks ?? [];
-  const tasksOn = (iso) => list.filter((task) => occursOn(task, iso)).sort(byTime);
+  const tasksOn = (iso) => list.filter((task) => occursOn(task, iso, today)).sort(byTime);
 
   // --- навигация ---
   const move = (dir) => {
@@ -279,6 +279,7 @@ export default function Planner({ user, lang, setLang, t }) {
           task={editing.task}
           isNew={editing.isNew}
           t={t}
+          names={names}
           onSave={save}
           onDelete={remove}
           onClose={closeForm}

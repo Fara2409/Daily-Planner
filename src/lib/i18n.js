@@ -8,6 +8,11 @@ export const LOCALES = { ru: 'ru-RU', az: 'az-Latn-AZ', en: 'en-GB' };
 
 const dict = {
   ru: {
+    endRepeat: 'Завершить повтор',
+    endRepeatConfirm: 'Завершить повтор? Сегодня будет последний раз, дальше дело не будет появляться и напоминать.',
+    repeatEnded: 'Повтор завершён {date}.',
+    resumeRepeat: 'Возобновить повтор',
+    untilDate: 'до {date}',
     list: 'Список',
     tomorrow: 'Завтра',
     overdue: 'Просрочено',
@@ -114,6 +119,11 @@ const dict = {
     next: 'Вперёд',
   },
   az: {
+    endRepeat: 'Təkrarı bitir',
+    endRepeatConfirm: 'Təkrar bitirilsin? Bu gün sonuncu dəfədir, sonra iş görünməyəcək və xatırlatmayacaq.',
+    repeatEnded: 'Təkrar {date} tarixində bitib.',
+    resumeRepeat: 'Təkrarı bərpa et',
+    untilDate: '{date} tarixinədək',
     list: 'Siyahı',
     tomorrow: 'Sabah',
     overdue: 'Gecikmiş',
@@ -220,6 +230,11 @@ const dict = {
     next: 'İrəli',
   },
   en: {
+    endRepeat: 'End repeat',
+    endRepeatConfirm: 'End the repeat? Today is the last time; after that the task will not appear or remind you.',
+    repeatEnded: 'Repeat ended on {date}.',
+    resumeRepeat: 'Resume repeat',
+    untilDate: 'until {date}',
     list: 'List',
     tomorrow: 'Tomorrow',
     overdue: 'Overdue',

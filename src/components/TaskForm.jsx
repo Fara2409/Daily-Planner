@@ -2,9 +2,9 @@
 // На этапе 3 его будет заполнять ИИ после голосовой фразы, а человек только проверит.
 import { useState } from 'react';
 import { REPEATS } from '../lib/recurrence.js';
-import { eveningBefore } from '../lib/dates.js';
+import { eveningBefore, todayISO, fromISO } from '../lib/dates.js';
 
-export default function TaskForm({ task, isNew, t, onSave, onDelete, onClose, heard, counter }) {
+export default function TaskForm({ task, isNew, t, names, onSave, onDelete, onClose, heard, counter }) {
   const [draft, setDraft] = useState(task);
   const [error, setError] = useState('');
 
@@ -61,6 +61,29 @@ export default function TaskForm({ task, isNew, t, onSave, onDelete, onClose, he
             {REPEATS.map((r) => <option key={r} value={r}>{t(r)}</option>)}
           </select>
         </label>
+
+        {!isNew && task.repeat && (
+          <div className="repeat-end">
+            {task.repeatUntil ? (
+              <>
+                <span>{t('repeatEnded').replace('{date}', names.dayMonth(fromISO(task.repeatUntil)))}</span>
+                <button type="button" className="link-btn" onClick={() => onSave({ ...draft, repeatUntil: '' })}>
+                  {t('resumeRepeat')}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="btn btn--small"
+                onClick={() => {
+                  if (window.confirm(t('endRepeatConfirm'))) onSave({ ...draft, repeatUntil: todayISO() });
+                }}
+              >
+                ⏹ {t('endRepeat')}
+              </button>
+            )}
+          </div>
+        )}
 
         <label className="check">
           <input type="checkbox" checked={!!draft.remindAt} onChange={toggleReminder} />

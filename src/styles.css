@@ -361,3 +361,5 @@ button { cursor: pointer; }
 @keyframes slide-in-left { from { transform: translateX(40px); opacity: 0.3; } to { transform: none; opacity: 1; } }
 @keyframes slide-in-right { from { transform: translateX(-40px); opacity: 0.3; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .slide-next, .slide-prev { animation: none; } }
+
+.repeat-end { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.85rem; color: var(--muted); margin-top: -4px; }

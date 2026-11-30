@@ -2,7 +2,7 @@
 // Показываем только дни, в которых есть дела.
 import DayCard from './DayCard.jsx';
 import { addDays, fromISO, toISO } from '../lib/dates.js';
-import { occursOn, isDone } from '../lib/recurrence.js';
+import { occursOn, isDone, isCarriedOver } from '../lib/recurrence.js';
 
 const DAYS_AHEAD = 30;
 const DAYS_BACK = 14;
@@ -10,19 +10,25 @@ const DAYS_BACK = 14;
 export default function Agenda({ tasks, today, names, t, byTime, dayProps }) {
   const start = fromISO(today);
 
-  // Просроченные: разовые дела за последние 2 недели, которые не отмечены выполненными.
-  const overdue = [];
-  for (let i = DAYS_BACK; i >= 1; i--) {
-    const iso = toISO(addDays(start, -i));
-    const list = tasks.filter((x) => !x.repeat && x.date === iso && !isDone(x, iso)).sort(byTime);
-    if (list.length) overdue.push({ iso, list });
-  }
+  // Просроченные:
+  //  • разовые дела за последние 2 недели, не отмеченные выполненными;
+  //  • ежедневные «пока не сделаю», которые переехали с даты начала (с любой давностью).
+  const oldest = toISO(addDays(start, -DAYS_BACK));
+  const overdueTasks = tasks.filter(
+    (x) =>
+      (!x.repeat && x.date < today && x.date >= oldest && !isDone(x, x.date)) || isCarriedOver(x, today)
+  );
+  const byDate = {};
+  for (const x of overdueTasks) (byDate[x.date] ??= []).push(x);
+  const overdue = Object.keys(byDate)
+    .sort()
+    .map((iso) => ({ iso, list: byDate[iso].sort(byTime) }));
 
-  // Ближайшие дни (повторяющиеся дела тоже разворачиваем по дням).
+  // Ближайшие дни. Переехавшие ежедневные дела уже показаны в «Просрочено» — не дублируем.
   const upcoming = [];
   for (let i = 0; i <= DAYS_AHEAD; i++) {
     const iso = toISO(addDays(start, i));
-    const list = tasks.filter((x) => occursOn(x, iso)).sort(byTime);
+    const list = tasks.filter((x) => occursOn(x, iso, today) && !isCarriedOver(x, today)).sort(byTime);
     if (list.length) upcoming.push({ iso, list, i });
   }
 

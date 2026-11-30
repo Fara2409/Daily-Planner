@@ -19,6 +19,7 @@ const fromRow = (r) => ({
   time: r.time ? r.time.slice(0, 5) : '',
   remindAt: toLocalInput(r.remind_at),
   repeat: r.repeat,
+  repeatUntil: r.repeat_until ?? '',
   doneDates: r.done_dates ?? [],
   tz: r.tz,
   createdAt: r.created_at,
@@ -34,6 +35,7 @@ const toRow = (t) => ({
   // переводим его в точный момент (UTC), чтобы сервер знал, когда напомнить.
   remind_at: t.remindAt ? new Date(t.remindAt).toISOString() : null,
   repeat: t.repeat || null,
+  repeat_until: t.repeat && t.repeatUntil ? t.repeatUntil : null,
   done_dates: t.doneDates ?? [],
   tz: t.tz || Intl.DateTimeFormat().resolvedOptions().timeZone,
   updated_at: new Date().toISOString(),
