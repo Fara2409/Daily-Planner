@@ -1,7 +1,7 @@
 // Планировщик: шапка, переключатель Неделя/Месяц, календарь и кнопка «+».
 // Дела хранятся на сервере Supabase; на экране мы сразу показываем изменение,
 // а сохранение идёт в фоне (если не удалось — показываем ошибку и перезагружаем).
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import DayCard from './components/DayCard.jsx';
 import MonthGrid from './components/MonthGrid.jsx';
 import TaskForm from './components/TaskForm.jsx';
@@ -30,6 +30,8 @@ export default function Planner({ user, lang, setLang, t }) {
   const [voiceInfo, setVoiceInfo] = useState(null);        // { transcript, total } для подписи в форме
   const [error, setError] = useState(''); // ключ перевода ошибки, например 'errorSave'
   const [deleting, setDeleting] = useState(false);          // открыто окно «Удалить аккаунт»
+  const [slide, setSlide] = useState('');                  // направление анимации: 'next' | 'prev'
+  const touch = useRef(null);                              // где начался свайп
 
   const names = dateNames(lang);
   const today = todayISO();
@@ -71,8 +73,29 @@ export default function Planner({ user, lang, setLang, t }) {
   const tasksOn = (iso) => list.filter((task) => occursOn(task, iso)).sort(byTime);
 
   // --- навигация ---
-  const move = (dir) =>
+  const move = (dir) => {
+    setSlide(dir > 0 ? 'next' : 'prev');
     setCursor(view === 'week' ? addDays(cursor, 7 * dir) : addMonths(cursor, dir));
+  };
+
+  // --- свайп пальцем: влево — вперёд, вправо — назад ---
+  const onTouchStart = (e) => {
+    const t0 = e.touches[0];
+    touch.current = { x: t0.clientX, y: t0.clientY, time: Date.now() };
+  };
+  const onTouchEnd = (e) => {
+    const start = touch.current;
+    touch.current = null;
+    if (!start || view === 'list' || editing) return;
+    const t1 = e.changedTouches[0];
+    const dx = t1.clientX - start.x;
+    const dy = t1.clientY - start.y;
+    // Считаем свайпом только уверенное горизонтальное движение,
+    // чтобы обычная прокрутка вверх-вниз не перелистывала неделю.
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && Date.now() - start.time < 800) {
+      move(dx < 0 ? 1 : -1);
+    }
+  };
 
   const goToday = () => {
     setCursor(new Date());
@@ -200,7 +223,13 @@ export default function Planner({ user, lang, setLang, t }) {
 
       <NotificationsCard t={t} lang={lang} />
 
-      <main className="content">
+      <main
+        key={view === 'list' ? 'list' : `${view}-${toISO(view === 'week' ? days[0] : cursor)}`}
+        className={`content${slide ? ` slide-${slide}` : ''}`}
+        onTouchStart={onTouchStart}
+        onTouchEnd={onTouchEnd}
+        onAnimationEnd={() => setSlide('')}
+      >
         {tasks === null ? (
           <p className="day-card__empty">{t('loading')}</p>
         ) : view === 'list' ? (

@@ -353,3 +353,11 @@ button { cursor: pointer; }
 .captcha { min-height: 0; display: flex; justify-content: center; }
 .toolbar + .notify, .toolbar + .content { margin-top: 12px; }
 .app { padding-bottom: calc(env(safe-area-inset-bottom) + 120px); }
+
+/* ---------- Анимация перелистывания недели/месяца ---------- */
+.content { touch-action: pan-y; } /* вертикальная прокрутка — браузеру, горизонтальный свайп — нам */
+.slide-next { animation: slide-in-left 0.22s ease-out; }
+.slide-prev { animation: slide-in-right 0.22s ease-out; }
+@keyframes slide-in-left { from { transform: translateX(40px); opacity: 0.3; } to { transform: none; opacity: 1; } }
+@keyframes slide-in-right { from { transform: translateX(-40px); opacity: 0.3; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .slide-next, .slide-prev { animation: none; } }
