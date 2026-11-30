@@ -442,6 +442,7 @@ export default function Planner({ user, lang, setLang, t }) {
           t={t}
           names={names}
           snooze={editing.snooze}
+          dayTimes={settings}
           onSave={save}
           onDelete={remove}
           onClose={closeForm}

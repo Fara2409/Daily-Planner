@@ -2,41 +2,50 @@
 // На этапе 3 его будет заполнять ИИ после голосовой фразы, а человек только проверит.
 import { useState } from 'react';
 import { REPEATS } from '../lib/recurrence.js';
+import { DEFAULT_SETTINGS } from '../lib/settings.js';
 import { eveningBefore, todayISO, fromISO, pad } from '../lib/dates.js';
 
-// Второе напоминание по умолчанию: за час до времени дела, а если время не указано — в 09:00 в день дела.
-function defaultSecond(draft) {
-  if (!draft.time) return `${draft.date}T09:00`;
+// Второе напоминание по умолчанию: за час до времени дела, а если время не указано — утром в день дела.
+function defaultSecond(draft, morning) {
+  if (!draft.time) return `${draft.date}T${morning}`;
   const d = new Date(`${draft.date}T${draft.time}`);
   d.setHours(d.getHours() - 1);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-// Варианты «Отложить»: через час, вечером (19:00; если уже поздно — завтра), завтра утром (09:00).
-function snoozeOptions(t) {
+// Варианты «Отложить»: через час, вечером (если вечер уже близко — завтра вечером), завтра утром.
+// «Утро» и «вечер» — из настроек человека (по умолчанию 09:00 и 19:00).
+function snoozeOptions(t, times) {
   const now = new Date();
-  const at = (days, h) => {
+  const at = (days, hhmm) => {
+    const [h, m] = hhmm.split(':').map(Number);
     const d = new Date(now);
     d.setDate(d.getDate() + days);
-    d.setHours(h, 0, 0, 0);
+    d.setHours(h, m, 0, 0);
     return d;
   };
-  const lateEvening = now.getHours() >= 18;
+  // до вечера меньше часа (или он уже прошёл) — предлагаем завтрашний вечер
+  const lateEvening = at(0, times.eveningTime) - now < 60 * 60 * 1000;
   return [
     { label: `⏰ ${t('snoozeHour')}`, at: new Date(now.getTime() + 60 * 60 * 1000) },
-    { label: `🌆 ${lateEvening ? t('snoozeTomorrowEvening') : t('snoozeEvening')}`, at: at(lateEvening ? 1 : 0, 19) },
-    { label: `☀️ ${t('snoozeTomorrowMorning')}`, at: at(1, 9) },
+    {
+      label: `🌆 ${lateEvening ? t('snoozeTomorrowEvening') : t('snoozeEvening')}`,
+      at: at(lateEvening ? 1 : 0, times.eveningTime),
+    },
+    { label: `☀️ ${t('snoozeTomorrowMorning')}`, at: at(1, times.morningTime) },
   ];
 }
 
-export default function TaskForm({ task, isNew, t, names, onSave, onDelete, onClose, heard, counter, snooze }) {
+export default function TaskForm({
+  task, isNew, t, names, onSave, onDelete, onClose, heard, counter, snooze, dayTimes = DEFAULT_SETTINGS,
+}) {
   const [draft, setDraft] = useState(task);
   const [error, setError] = useState('');
 
   const set = (field) => (e) => setDraft({ ...draft, [field]: e.target.value });
 
   const toggleReminder = (e) =>
-    setDraft({ ...draft, remindAt: e.target.checked ? eveningBefore(draft.date) : '', remind2At: '' });
+    setDraft({ ...draft, remindAt: e.target.checked ? eveningBefore(draft.date, dayTimes.eveningTime) : '', remind2At: '' });
 
   const submit = (e) => {
     e.preventDefault();
@@ -52,7 +61,7 @@ export default function TaskForm({ task, isNew, t, names, onSave, onDelete, onCl
           <div className="snooze">
             <span>{t('snoozeTitle')}</span>
             <div className="snooze__buttons">
-              {snoozeOptions(t).map((o) => (
+              {snoozeOptions(t, dayTimes).map((o) => (
                 <button
                   key={o.label}
                   type="button"
@@ -158,7 +167,7 @@ export default function TaskForm({ task, isNew, t, names, onSave, onDelete, onCl
               <button
                 type="button"
                 className="link-btn reminders__add"
-                onClick={() => setDraft({ ...draft, remind2At: defaultSecond(draft) })}
+                onClick={() => setDraft({ ...draft, remind2At: defaultSecond(draft, dayTimes.morningTime) })}
               >
                 + {t('remind2Add')}
               </button>

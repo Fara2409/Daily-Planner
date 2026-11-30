@@ -52,7 +52,9 @@ function json(req: Request, status: number, body: unknown) {
 
 // Инструкция для ИИ. Пишем по-английски — модели так понимают точнее,
 // но названия дел ИИ пишет на языке пользователя.
-function buildPrompt(now: string, weekday: string, tz: string, existing: string) {
+type DayTimes = { morning: string; day: string; evening: string };
+
+function buildPrompt(now: string, weekday: string, tz: string, existing: string, dt: DayTimes) {
   return `You are the scheduling assistant of a reminder app called Daily Planner.
 The user speaks Russian, Azerbaijani or English (sometimes mixed).
 Current local date and time of the user: ${now} (${weekday}), time zone ${tz}.
@@ -90,10 +92,11 @@ For "create", fill "tasks" — every task / event / reminder mentioned. For each
     use next month. If no date at all, use today.
   - "time": event time "HH:MM" (24h) or "" if the user did not say a time for the event.
   - "remindAt": when to send the reminder, "YYYY-MM-DDTHH:MM", or "" if the user did not ask
-    to be reminded. Part-of-day defaults: morning = 09:00, afternoon/day = 13:00,
-    evening = 19:00, night = 21:00. "Remind me the day before" without time = previous day 19:00.
+    to be reminded. Part-of-day times chosen by this user: morning = ${dt.morning},
+    afternoon/day = ${dt.day}, evening = ${dt.evening}, night = 21:00.
+    "Remind me the day before" without time = previous day ${dt.evening}.
     If the user asks to be reminded but gives no time: 1 hour before the event time,
-    or 09:00 on the event day if the event has no time.
+    or ${dt.morning} on the event day if the event has no time.
   - "remind2At": a SECOND reminder, same format, only if the user asks for two reminders
     ("напомни накануне вечером и за час", "remind me the day before and an hour before").
     Put the earlier one in "remindAt" and the later one in "remind2At". Otherwise "".
@@ -203,6 +206,18 @@ Deno.serve(async (req) => {
     .order('date')
     .limit(150);
   const known = new Set((myTasks ?? []).map((t) => t.id));
+  // Какие часы человек считает «утром / днём / вечером» (Настройки → Время суток).
+  const { data: st } = await supabase
+    .from('user_settings')
+    .select('morning_time, day_time, evening_time')
+    .maybeSingle();
+  const hhmm = (v: unknown, def: string) => (typeof v === 'string' && /^\d{2}:\d{2}/.test(v) ? v.slice(0, 5) : def);
+  const dayTimes: DayTimes = {
+    morning: hhmm(st?.morning_time, '09:00'),
+    day: hhmm(st?.day_time, '13:00'),
+    evening: hhmm(st?.evening_time, '19:00'),
+  };
+
   const existing = (myTasks ?? [])
     .map((t) => `${t.id} | ${String(t.title).slice(0, 80)} | ${t.date} | ${t.time ? String(t.time).slice(0, 5) : ''} | ${t.repeat ?? ''}`)
     .join('\n');
@@ -217,7 +232,7 @@ Deno.serve(async (req) => {
           role: 'user',
           parts: [
             { inline_data: { mime_type: mimeType, data: audio } },
-            { text: buildPrompt(now, weekday, tz, existing) },
+            { text: buildPrompt(now, weekday, tz, existing, dayTimes) },
           ],
         },
       ],

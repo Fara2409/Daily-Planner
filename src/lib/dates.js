@@ -42,4 +42,5 @@ export const monthGrid = (d) => {
 };
 
 // Вечер накануне: дата на день раньше, время 19:00.
-export const eveningBefore = (iso) => `${toISO(addDays(fromISO(iso), -1))}T19:00`;
+// Вечер накануне дня iso; время вечера — из настроек (по умолчанию 19:00).
+export const eveningBefore = (iso, time = '19:00') => `${toISO(addDays(fromISO(iso), -1))}T${time}`;

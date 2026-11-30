@@ -47,6 +47,25 @@ export default function SettingsSheet({ t, userId, settings, onSaved, onClose })
           )}
         </section>
 
+        <section className="settings-group">
+          <h3>🕘 {t('dayTimesTitle')}</h3>
+          <p className="hint">{t('dayTimesHint')}</p>
+          <div className="row row--3">
+            <label>
+              {t('morning')}
+              <input type="time" required value={draft.morningTime} onChange={(e) => set('morningTime', e.target.value)} />
+            </label>
+            <label>
+              {t('daytime')}
+              <input type="time" required value={draft.dayTime} onChange={(e) => set('dayTime', e.target.value)} />
+            </label>
+            <label>
+              {t('evening')}
+              <input type="time" required value={draft.eveningTime} onChange={(e) => set('eveningTime', e.target.value)} />
+            </label>
+          </div>
+        </section>
+
         {error && <p className="form-error">{error}</p>}
 
         <div className="sheet__actions">

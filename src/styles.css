@@ -389,3 +389,4 @@ button { cursor: pointer; }
 .reminders__second input { flex: 1; min-width: 0; }
 .reminders__add { align-self: flex-start; font-size: 0.95rem; padding: 4px 0; }
 .reminders__second .icon-btn { flex-shrink: 0; font-size: 1rem; }
+.sheet .row--3 { gap: 8px; }
