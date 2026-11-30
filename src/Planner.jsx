@@ -13,7 +13,8 @@ import DeleteAccount from './components/DeleteAccount.jsx';
 import SettingsSheet from './components/SettingsSheet.jsx';
 import { DEFAULT_SETTINGS, loadSettings } from './lib/settings.js';
 import { addDays, addMonths, fromISO, todayISO, toISO, weekDays } from './lib/dates.js';
-import { occursOn, isDone, nextOccurrence } from './lib/recurrence.js';
+import { occursOn, isDone, nextOccurrence, badgeCount } from './lib/recurrence.js';
+import { setBadge } from './lib/badge.js';
 import { LOCALES } from './lib/i18n.js';
 import { newTask, getSetting, setSetting, loadLocalTasks, clearLocalTasks } from './lib/storage.js';
 import { dateNames } from './lib/i18n.js';
@@ -72,6 +73,19 @@ export default function Planner({ user, lang, setLang, t }) {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  // Вернулись в приложение (оно было свёрнуто) — обновляем дела: мог наступить новый день
+  // или что-то поменялось на другом устройстве.
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === 'visible') load(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [load]);
+
+  // Число на иконке приложения: сколько дел осталось на сегодня + просроченные.
+  useEffect(() => {
+    if (tasks) setBadge(badgeCount(tasks, today));
+  }, [tasks, today]);
 
   // Настройки с сервера (и сохранить часовой пояс/язык устройства для утренней сводки).
   useEffect(() => {
@@ -281,7 +295,10 @@ export default function Planner({ user, lang, setLang, t }) {
   };
 
   const logout = () => {
-    if (window.confirm(t('signOutConfirm'))) signOut();
+    if (window.confirm(t('signOutConfirm'))) {
+      setBadge(0); // вышли — значок убираем
+      signOut();
+    }
   };
 
   // --- заголовок периода ---

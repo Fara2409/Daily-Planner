@@ -3,7 +3,8 @@
 // Запускается планировщиком (Supabase Cron) каждую минуту:
 //   1) забирает из базы напоминания, которым пора сработать (обычные и отложенные);
 //   2) отправляет push-уведомления на все устройства владельца дела;
-//   3) рассылает утреннюю сводку «Сегодня N дел» тем, у кого наступило её время.
+//   3) рассылает утреннюю сводку «Сегодня N дел» тем, у кого наступило её время;
+//   4) в каждом уведомлении передаёт число для значка на иконке приложения.
 //
 // Секреты (Edge Functions → Secrets):
 //   VAPID_PUBLIC_KEY   — публичный ключ (тот же, что в приложении)
@@ -110,7 +111,7 @@ function buildMessage(task: Due, lang: Lang) {
 //  • после «Завершить повтор» — не показываем.
 type TaskRow = {
   id: string; user_id: string; title: string; date: string; time: string | null;
-  repeat: string | null; repeat_until: string | null; done_dates: string[] | null;
+  repeat: string | null; repeat_until: string | null; done_dates: string[] | null; tz?: string | null;
 };
 
 function sameRule(start: string, repeat: string, iso: string) {
@@ -130,6 +131,17 @@ function dueToday(t: TaskRow, today: string) {
   if (t.date > today) return false;
   if (t.repeat === 'daily') return done.length === 0;
   return sameRule(t.date, t.repeat, today) && !done.includes(today);
+}
+
+// Число на иконке приложения: невыполненные дела на сегодня + просроченные разовые
+// за последние 2 недели. Та же формула, что в приложении (badgeCount в recurrence.js).
+function badgeFor(rows: TaskRow[], today: string) {
+  const oldest = addDaysISO(today, -14);
+  return rows.filter((t) => {
+    const done = t.done_dates ?? [];
+    if (dueToday(t, today)) return true;
+    return !t.repeat && t.date < today && t.date >= oldest && !done.includes(t.date);
+  }).length;
 }
 
 function buildDigest(list: TaskRow[], lang: Lang) {
@@ -164,46 +176,60 @@ Deno.serve(async (req) => {
     ...(snoozed.data as Due[]).map((t) => ({ ...t, snooze: true })),
   ].filter((t) => !t.is_stale);
 
-  // Утренние сводки: кому пора, и какие у них дела на сегодня.
+  // Утренние сводки: кому пора.
   const digests = await db.rpc('claim_due_digests');
   if (digests.error) console.error('digests', digests.error);
   const digestUsers = (digests.data ?? []) as { user_id: string; tz: string; local_date: string }[];
-  const digestTasks: Record<string, TaskRow[]> = {};
-  if (digestUsers.length) {
-    const { data: rows, error: rowsError } = await db
-      .from('tasks')
-      .select('id, user_id, title, date, time, repeat, repeat_until, done_dates')
-      .in('user_id', digestUsers.map((u) => u.user_id));
-    if (rowsError) console.error('digest tasks', rowsError);
-    for (const u of digestUsers) {
-      const list = (rows ?? []).filter((r: TaskRow) => r.user_id === u.user_id && dueToday(r, u.local_date));
-      if (list.length) digestTasks[u.user_id] = list; // нет дел — сводку не шлём
-    }
-  }
 
-  if (!tasks.length && !Object.keys(digestTasks).length) return Response.json({ sent: 0 });
+  if (!tasks.length && !digestUsers.length) return Response.json({ sent: 0 });
 
-  // 2) Устройства получателей.
-  const userIds = [...new Set([...tasks.map((t) => t.user_id), ...Object.keys(digestTasks)])];
-  const { data: subs, error: subsError } = await db
-    .from('push_subscriptions')
-    .select('id, user_id, endpoint, p256dh, auth, lang')
-    .in('user_id', userIds);
-  if (subsError) {
-    console.error('subs', subsError);
+  // 2) Дела и устройства всех получателей: дела нужны для сводки и для числа на иконке.
+  const allIds = [...new Set([...tasks.map((t) => t.user_id), ...digestUsers.map((u) => u.user_id)])];
+  const [rowsRes, subsRes] = await Promise.all([
+    db.from('tasks')
+      .select('id, user_id, title, date, time, repeat, repeat_until, done_dates, tz')
+      .in('user_id', allIds),
+    db.from('push_subscriptions')
+      .select('id, user_id, endpoint, p256dh, auth, lang')
+      .in('user_id', allIds),
+  ]);
+  if (rowsRes.error) console.error('tasks', rowsRes.error);
+  if (subsRes.error) {
+    console.error('subs', subsRes.error);
     return new Response('db error', { status: 500 });
+  }
+  const rows = (rowsRes.data ?? []) as TaskRow[];
+  const subs = subsRes.data;
+  const rowsOf = (userId: string) => rows.filter((r) => r.user_id === userId);
+
+  // «Сегодня» у каждого человека — по его часовому поясу.
+  const now = new Date();
+  const todayOf: Record<string, string> = {};
+  for (const u of digestUsers) todayOf[u.user_id] = u.local_date;
+  for (const id of allIds) {
+    if (todayOf[id]) continue;
+    const tz = tasks.find((t) => t.user_id === id)?.tz || rowsOf(id).find((r) => r.tz)?.tz || 'Asia/Baku';
+    todayOf[id] = localISO(now, tz);
+  }
+  const badge: Record<string, number> = {};
+  for (const id of allIds) badge[id] = badgeFor(rowsOf(id), todayOf[id]);
+
+  const digestTasks: Record<string, TaskRow[]> = {};
+  for (const u of digestUsers) {
+    const list = rowsOf(u.user_id).filter((r) => dueToday(r, u.local_date));
+    if (list.length) digestTasks[u.user_id] = list; // нет дел — сводку не шлём
   }
 
   // 3) Отправляем.
   let sent = 0;
   const dead: string[] = [];
   type Sub = { id: string; user_id: string; endpoint: string; p256dh: string; auth: string; lang: string };
-  const send = async (s: Sub, message: (lang: Lang) => Record<string, string>) => {
+  const send = async (s: Sub, message: (lang: Lang) => Record<string, string | number>) => {
     const lang = (['ru', 'az', 'en'].includes(s.lang) ? s.lang : 'ru') as Lang;
     try {
       await webpush.sendNotification(
         { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-        JSON.stringify(message(lang)),
+        JSON.stringify({ ...message(lang), badge: badge[s.user_id] ?? 0 }),
         { TTL: 6 * 3600, urgency: 'high' }
       );
       sent++;

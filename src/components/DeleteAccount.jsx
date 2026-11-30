@@ -1,6 +1,7 @@
 // Окно «Удалить аккаунт»: чтобы не удалить случайно, нужно вписать слово DELETE.
 import { useState } from 'react';
 import { supabase, signOut } from '../lib/supabase.js';
+import { setBadge } from '../lib/badge.js';
 import { disablePush } from '../lib/push.js';
 
 const WORD = 'DELETE';
@@ -22,6 +23,7 @@ export default function DeleteAccount({ t, onClose }) {
       } catch {
         /* аккаунт уже удалён — это не критично */
       }
+      setBadge(0);
       await signOut();
     } catch (err) {
       console.error(err);

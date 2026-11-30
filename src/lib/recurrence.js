@@ -74,3 +74,15 @@ export function occursOn(task, iso, today) {
   if (iso < today) return isDone(task, iso);
   return iso === nextOccurrence(task, today);
 }
+
+// Число на значке иконки приложения: невыполненные дела на сегодня
+// + просроченные разовые за последние 2 недели (как в разделе «Просрочено»).
+// Ежедневные «пока не сделаю» уже входят в «сегодня».
+export function badgeCount(tasks, today) {
+  const oldest = toISO(addDays(fromISO(today), -14));
+  return tasks.filter(
+    (x) =>
+      (occursOn(x, today, today) && !isDone(x, today)) ||
+      (!x.repeat && x.date < today && x.date >= oldest && !isDone(x, x.date))
+  ).length;
+}

@@ -2,7 +2,7 @@
 // Этап 1: даёт приложению открываться без интернета (берёт файлы из кэша).
 // Этап 4: принимает push-уведомления от сервера и показывает их.
 
-const CACHE = 'daily-planner-v4';
+const CACHE = 'daily-planner-v5';
 
 self.addEventListener('install', () => self.skipWaiting());
 
@@ -32,7 +32,8 @@ self.addEventListener('fetch', (event) => {
 });
 
 // ---------- Push-уведомления ----------
-// Сервер присылает { title, body, tag, url } — показываем уведомление.
+// Сервер присылает { title, body, tag, url, badge } — показываем уведомление
+// и обновляем число на иконке приложения (badge — сколько дел на сегодня + просроченные).
 self.addEventListener('push', (event) => {
   let data = {};
   try {
@@ -40,14 +41,24 @@ self.addEventListener('push', (event) => {
   } catch {
     data = { body: event.data?.text() };
   }
+  // Ошибка значка не должна помешать показать само уведомление.
+  const updateBadge = async () => {
+    try {
+      if (typeof data.badge !== 'number' || !('setAppBadge' in self.navigator)) return;
+      if (data.badge > 0) await self.navigator.setAppBadge(data.badge);
+      else await self.navigator.clearAppBadge();
+    } catch {
+      /* не поддерживается */
+    }
+  };
   event.waitUntil(
-    self.registration.showNotification(data.title || 'Daily Planner', {
+    updateBadge().then(() => self.registration.showNotification(data.title || 'Daily Planner', {
       body: data.body || '',
       icon: 'icon-192.png',
       badge: 'icon-192.png',
       tag: data.tag,          // одно и то же дело не дублируется в списке уведомлений
       data: { url: data.url || './' },
-    })
+    }))
   );
 });
 
