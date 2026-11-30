@@ -4,7 +4,9 @@
 //   1) забирает из базы напоминания, которым пора сработать (обычные и отложенные);
 //   2) отправляет push-уведомления на все устройства владельца дела;
 //   3) рассылает утреннюю сводку «Сегодня N дел» тем, у кого наступило её время;
-//   4) в каждом уведомлении передаёт число для значка на иконке приложения.
+//   4) в каждом уведомлении передаёт число для значка на иконке приложения;
+//   5) уведомления семьи: «Айсель поручила вам…», «Фархад выполнил…».
+//      Напоминание общего дела приходит исполнителю, а если «Все» — всей семье.
 //
 // Секреты (Edge Functions → Secrets):
 //   VAPID_PUBLIC_KEY   — публичный ключ (тот же, что в приложении)
@@ -36,10 +38,13 @@ function serviceKey() {
 // ---------- Текст уведомления на языке пользователя ----------
 const WORDS = {
   ru: { today: 'Сегодня', tomorrow: 'Завтра', reminder: 'Напоминание', snoozed: 'Отложенное напоминание',
+        added: 'Новое общее дело', assigned: 'Поручение вам', done: 'Выполнено',
         digest: (n: number) => `☀️ Сегодня ${n} ${n % 10 === 1 && n % 100 !== 11 ? 'дело' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'дела' : 'дел'}` },
   az: { today: 'Bu gün', tomorrow: 'Sabah', reminder: 'Xatırlatma', snoozed: 'Təxirə salınmış xatırlatma',
+        added: 'Yeni ortaq iş', assigned: 'Sizə tapşırıq', done: 'Yerinə yetirildi',
         digest: (n: number) => `☀️ Bu gün ${n} iş` },
   en: { today: 'Today', tomorrow: 'Tomorrow', reminder: 'Reminder', snoozed: 'Snoozed reminder',
+        added: 'New shared task', assigned: 'Assigned to you', done: 'Done',
         digest: (n: number) => `☀️ ${n} ${n === 1 ? 'task' : 'tasks'} today` },
 };
 const LOCALES = { ru: 'ru-RU', az: 'az-Latn-AZ', en: 'en-GB' } as const;
@@ -112,6 +117,7 @@ function buildMessage(task: Due, lang: Lang) {
 type TaskRow = {
   id: string; user_id: string; title: string; date: string; time: string | null;
   repeat: string | null; repeat_until: string | null; done_dates: string[] | null; tz?: string | null;
+  family_id?: string | null; assignee?: string | null;
 };
 
 function sameRule(start: string, repeat: string, iso: string) {
@@ -142,6 +148,27 @@ function badgeFor(rows: TaskRow[], today: string) {
     if (dueToday(t, today)) return true;
     return !t.repeat && t.date < today && t.date >= oldest && !done.includes(t.date);
   }).length;
+}
+
+// ---------- Уведомления семьи ----------
+type FamEvent = {
+  id: number; recipient: string; kind: 'added' | 'assigned' | 'done'; task_id: string; title: string;
+  actor_name: string | null; task_date: string | null; task_time: string | null; tz: string | null;
+};
+const FAM_ICON = { added: '👥', assigned: '🙋', done: '✅' };
+
+function buildFamilyMessage(ev: FamEvent, lang: Lang) {
+  let body = `${WORDS[lang][ev.kind]}: ${ev.title}`;
+  if (ev.kind !== 'done' && ev.task_date) {
+    const today = localISO(new Date(), ev.tz || 'Asia/Baku');
+    body += ` · ${formatDay(ev.task_date, lang, today)}${ev.task_time ? ' ' + ev.task_time.slice(0, 5) : ''}`;
+  }
+  return {
+    title: `${FAM_ICON[ev.kind]} ${ev.actor_name ?? 'Daily Planner'}`,
+    body,
+    tag: `fam-${ev.id}`,
+    url: `${APP_URL}?task=${ev.task_id}`,
+  };
 }
 
 function buildDigest(list: TaskRow[], lang: Lang) {
@@ -188,14 +215,49 @@ Deno.serve(async (req) => {
   if (digests.error) console.error('digests', digests.error);
   const digestUsers = (digests.data ?? []) as { user_id: string; tz: string; local_date: string }[];
 
-  if (!tasks.length && !digestUsers.length) return Response.json({ sent: 0 });
+  // События семьи («поручили», «добавили», «выполнили»). Если SQL 010 ещё не выполнен — пропускаем.
+  const famEv = await db.rpc('claim_family_events');
+  if (famEv.error) console.error('family events', famEv.error);
+  const familyEvents = (famEv.data ?? []) as FamEvent[];
 
-  // 2) Дела и устройства всех получателей: дела нужны для сводки и для числа на иконке.
-  const allIds = [...new Set([...tasks.map((t) => t.user_id), ...digestUsers.map((u) => u.user_id)])];
+  if (!tasks.length && !digestUsers.length && !familyEvents.length) return Response.json({ sent: 0 });
+
+  // 2) Кому слать напоминание: личное дело — автору; общее — исполнителю, а если «Все» — всей семье.
+  type Share = { id: string; family_id: string | null; assignee: string | null };
+  const claimedIds = [...new Set(tasks.map((t) => t.task_id))];
+  const shares = (claimedIds.length
+    ? (await db.from('tasks').select('id, family_id, assignee').in('id', claimedIds)).data ?? []
+    : []) as Share[];
+  const shareFamIds = [...new Set(shares.filter((r) => r.family_id).map((r) => r.family_id as string))];
+  const shareMembers = (shareFamIds.length
+    ? (await db.from('family_members').select('user_id, family_id').in('family_id', shareFamIds)).data ?? []
+    : []) as { user_id: string; family_id: string }[];
+  const recipientsOf = (t: Due) => {
+    const sh = shares.find((r) => r.id === t.task_id);
+    if (!sh?.family_id) return [t.user_id];
+    if (sh.assignee) return [sh.assignee];
+    return shareMembers.filter((m) => m.family_id === sh.family_id).map((m) => m.user_id);
+  };
+  const reminders = tasks.map((t) => ({ task: t, to: recipientsOf(t) }));
+
+  // Все получатели этого запуска.
+  const allIds = [...new Set([
+    ...reminders.flatMap((r) => r.to),
+    ...digestUsers.map((u) => u.user_id),
+    ...familyEvents.map((e) => e.recipient),
+  ])];
+
+  // Семьи получателей и их дела (личные + общие) — для сводки и числа на иконке.
+  const { data: famRows } = await db.from('family_members').select('user_id, family_id').in('user_id', allIds);
+  const famOf: Record<string, string> = {};
+  for (const r of (famRows ?? []) as { user_id: string; family_id: string }[]) famOf[r.user_id] = r.family_id;
+  const famList = [...new Set(Object.values(famOf))];
+  const orFilter = `user_id.in.(${allIds.join(',')})` + (famList.length ? `,family_id.in.(${famList.join(',')})` : '');
+
   const [rowsRes, subsRes] = await Promise.all([
     db.from('tasks')
-      .select('id, user_id, title, date, time, repeat, repeat_until, done_dates, tz')
-      .in('user_id', allIds),
+      .select('id, user_id, title, date, time, repeat, repeat_until, done_dates, tz, family_id, assignee')
+      .or(orFilter),
     db.from('push_subscriptions')
       .select('id, user_id, endpoint, p256dh, auth, lang')
       .in('user_id', allIds),
@@ -207,7 +269,13 @@ Deno.serve(async (req) => {
   }
   const rows = (rowsRes.data ?? []) as TaskRow[];
   const subs = subsRes.data;
-  const rowsOf = (userId: string) => rows.filter((r) => r.user_id === userId);
+  // Дела, которые касаются человека: его личные + общие, порученные ему или «Всем».
+  const rowsOf = (userId: string) =>
+    rows.filter((r) =>
+      r.family_id
+        ? r.family_id === famOf[userId] && (!r.assignee || r.assignee === userId)
+        : r.user_id === userId
+    );
 
   // «Сегодня» у каждого человека — по его часовому поясу.
   const now = new Date();
@@ -215,7 +283,7 @@ Deno.serve(async (req) => {
   for (const u of digestUsers) todayOf[u.user_id] = u.local_date;
   for (const id of allIds) {
     if (todayOf[id]) continue;
-    const tz = tasks.find((t) => t.user_id === id)?.tz || rowsOf(id).find((r) => r.tz)?.tz || 'Asia/Baku';
+    const tz = rows.find((r) => r.user_id === id && r.tz)?.tz || tasks.find((t) => t.user_id === id)?.tz || 'Asia/Baku';
     todayOf[id] = localISO(now, tz);
   }
   const badge: Record<string, number> = {};
@@ -250,7 +318,10 @@ Deno.serve(async (req) => {
 
   const mySubs = (userId: string) => ((subs ?? []) as Sub[]).filter((s) => s.user_id === userId);
   await Promise.all([
-    ...tasks.flatMap((task) => mySubs(task.user_id).map((s) => send(s, (lang) => buildMessage(task, lang)))),
+    ...reminders.flatMap(({ task, to }) =>
+      to.flatMap((userId) => mySubs(userId).map((s) => send(s, (lang) => buildMessage(task, lang))))
+    ),
+    ...familyEvents.flatMap((ev) => mySubs(ev.recipient).map((s) => send(s, (lang) => buildFamilyMessage(ev, lang)))),
     ...Object.entries(digestTasks).flatMap(([userId, list]) =>
       mySubs(userId).map((s) => send(s, (lang) => buildDigest(list, lang)))
     ),
@@ -259,6 +330,6 @@ Deno.serve(async (req) => {
   if (dead.length) await db.from('push_subscriptions').delete().in('id', dead);
 
   const digestCount = Object.keys(digestTasks).length;
-  console.log(`reminders: ${tasks.length}, digests: ${digestCount}, pushes sent: ${sent}, removed devices: ${dead.length}`);
-  return Response.json({ reminders: tasks.length, digests: digestCount, sent, removed: dead.length });
+  console.log(`reminders: ${tasks.length}, digests: ${digestCount}, family: ${familyEvents.length}, pushes sent: ${sent}, removed devices: ${dead.length}`);
+  return Response.json({ reminders: tasks.length, digests: digestCount, family: familyEvents.length, sent, removed: dead.length });
 });

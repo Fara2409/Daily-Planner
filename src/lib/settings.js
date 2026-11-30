@@ -7,6 +7,10 @@ export const DEFAULT_SETTINGS = {
   morningTime: '09:00',
   dayTime: '13:00',
   eveningTime: '19:00',
+  // уведомления семьи
+  familyAdded: true,
+  familyDone: true,
+  familyAssigned: true,
 };
 
 const fromRow = (r) => ({
@@ -15,6 +19,9 @@ const fromRow = (r) => ({
   morningTime: r.morning_time?.slice(0, 5) ?? DEFAULT_SETTINGS.morningTime,
   dayTime: r.day_time?.slice(0, 5) ?? DEFAULT_SETTINGS.dayTime,
   eveningTime: r.evening_time?.slice(0, 5) ?? DEFAULT_SETTINGS.eveningTime,
+  familyAdded: r.notify_family_added ?? true,
+  familyDone: r.notify_family_done ?? true,
+  familyAssigned: r.notify_family_assigned ?? true,
 });
 
 // Загрузить настройки; заодно сохранить часовой пояс и язык этого устройства
@@ -39,6 +46,9 @@ export async function saveSettings(userId, s) {
       morning_time: s.morningTime,
       day_time: s.dayTime,
       evening_time: s.eveningTime,
+      notify_family_added: s.familyAdded,
+      notify_family_done: s.familyDone,
+      notify_family_assigned: s.familyAssigned,
       updated_at: new Date().toISOString(),
     },
     { onConflict: 'user_id' }

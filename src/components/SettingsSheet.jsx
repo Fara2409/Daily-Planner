@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { saveSettings } from '../lib/settings.js';
 
-export default function SettingsSheet({ t, userId, settings, onSaved, onClose }) {
+export default function SettingsSheet({ t, userId, settings, onSaved, onClose, hasFamily }) {
   const [draft, setDraft] = useState(settings);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -65,6 +65,23 @@ export default function SettingsSheet({ t, userId, settings, onSaved, onClose })
             </label>
           </div>
         </section>
+
+        {hasFamily && (
+          <section className="settings-group">
+            <h3>👥 {t('familyNotifyTitle')}</h3>
+            <p className="hint">{t('familyNotifyHint')}</p>
+            {[
+              ['familyAssigned', '🙋', 'familyNotifyAssigned'],
+              ['familyAdded', '👥', 'familyNotifyAdded'],
+              ['familyDone', '✅', 'familyNotifyDone'],
+            ].map(([field, icon, label]) => (
+              <label key={field} className="check">
+                <input type="checkbox" checked={draft[field]} onChange={(e) => set(field, e.target.checked)} />
+                {icon} {t(label)}
+              </label>
+            ))}
+          </section>
+        )}
 
         {error && <p className="form-error">{error}</p>}
 

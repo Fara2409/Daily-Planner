@@ -482,6 +482,7 @@ export default function Planner({ user, lang, setLang, t }) {
           userId={user.id}
           settings={settings}
           onSaved={(s) => { setSettings(s); setSettingsOpen(false); }}
+          hasFamily={!!family}
           onClose={() => setSettingsOpen(false)}
         />
       )}
