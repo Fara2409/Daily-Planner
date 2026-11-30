@@ -54,7 +54,7 @@ function json(req: Request, status: number, body: unknown) {
 // но названия дел ИИ пишет на языке пользователя.
 type DayTimes = { morning: string; day: string; evening: string };
 
-function buildPrompt(now: string, weekday: string, tz: string, existing: string, dt: DayTimes) {
+function buildPrompt(now: string, weekday: string, tz: string, existing: string, dt: DayTimes, family: string, me: string) {
   return `You are the scheduling assistant of a reminder app called Daily Planner.
 The user speaks Russian, Azerbaijani or English (sometimes mixed).
 Current local date and time of the user: ${now} (${weekday}), time zone ${tz}.
@@ -65,6 +65,10 @@ If the audio is silent, too quiet, only noise, or the speech is unclear, return
 
 The user's existing tasks (id | title | date | time | repeat):
 ${existing || '(none)'}
+
+The user's family group for shared tasks (id | name):
+${family || '(no family group — always use "shared": false and "assigneeId": "")'}
+${me ? `The user (the person speaking) is: ${me}` : ''}
 
 First decide the "intent":
 - "create"   — the user describes NEW task(s), events or reminders.
@@ -104,6 +108,14 @@ For "create", fill "tasks" — every task / event / reminder mentioned. For each
     Use something other than "none" ONLY if the user explicitly says it repeats
     ("каждый месяц", "hər həftə", "every year"...).
   - "notes": useful extra details, or "".
+  - "shared": true if the task is for the family / couple — the user says it is common or for us
+    ("общее", "для нас", "для семьи", "вместе", "ortaq", "bizim üçün", "ailə üçün", "shared", "for us",
+    "for the family"), or asks a family member to do it. Otherwise false. Always false without a family group.
+  - "assigneeId": the id of the family member who should do it, if the user names one
+    ("напомни Айсель купить хлеб", "пусть Айсель купит хлеб", "Aysel çörək alsın", "ask Aysel to buy bread"
+    → Aysel's id; "я куплю хлеб, это общее" → the user's own id). Names may be said in another language
+    or as a diminutive. "" if nobody specific (everyone). If a member is named, "shared" must be true.
+    The title is the task itself ("Купить хлеб"), not "Напомнить Айсель купить хлеб".
 For other intents return an empty "tasks" list.
 "understood": false if nothing useful was said, otherwise true.`;
 }
@@ -130,6 +142,8 @@ const RESPONSE_SCHEMA = {
           remind2At: { type: 'STRING' },
           repeat: { type: 'STRING' },
           notes: { type: 'STRING' },
+          shared: { type: 'BOOLEAN' },
+          assigneeId: { type: 'STRING' },
         },
         required: ['title', 'date', 'time', 'remindAt', 'repeat', 'notes'],
       },
@@ -143,7 +157,10 @@ const isDate = (s: unknown) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.te
 const isTime = (s: unknown) => typeof s === 'string' && /^\d{2}:\d{2}$/.test(s);
 const isDateTime = (s: unknown) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s);
 
-function cleanTask(t: Record<string, unknown>, today: string) {
+function cleanTask(t: Record<string, unknown>, today: string, members: Set<string>) {
+  // Исполнитель — только из своей семьи; назвали исполнителя — дело общее.
+  const assigneeId = members.has(String(t.assigneeId)) ? String(t.assigneeId) : '';
+  const shared = members.size > 0 && (t.shared === true || !!assigneeId);
   return {
     title: String(t.title ?? '').trim().slice(0, 500),
     date: isDate(t.date) ? t.date : today,
@@ -152,6 +169,8 @@ function cleanTask(t: Record<string, unknown>, today: string) {
     remind2At: isDateTime(t.remindAt) && isDateTime(t.remind2At) ? t.remind2At : '',
     repeat: REPEATS.includes(String(t.repeat)) && t.repeat !== 'none' ? t.repeat : null,
     notes: String(t.notes ?? '').trim().slice(0, 2000),
+    shared,
+    assigneeId: shared ? assigneeId : '',
   };
 }
 
@@ -218,6 +237,14 @@ Deno.serve(async (req) => {
     evening: hhmm(st?.evening_time, '19:00'),
   };
 
+  // Участники семьи — чтобы понимать «напомни Айсель купить хлеб». Только имена.
+  // (Правила доступа отдают только свою семью; нет семьи — пустой список.)
+  const { data: fam } = await supabase.from('family_members').select('user_id, name').order('joined_at');
+  const members = new Set<string>((fam ?? []).map((m) => String(m.user_id)));
+  const familyList = (fam ?? []).map((m) => `${m.user_id} | ${String(m.name).slice(0, 40)}`).join('\n');
+  const meInFamily = (fam ?? []).find((m) => m.user_id === userData.user.id);
+  const me = meInFamily ? `${meInFamily.user_id} | ${meInFamily.name}` : '';
+
   const existing = (myTasks ?? [])
     .map((t) => `${t.id} | ${String(t.title).slice(0, 80)} | ${t.date} | ${t.time ? String(t.time).slice(0, 5) : ''} | ${t.repeat ?? ''}`)
     .join('\n');
@@ -232,7 +259,7 @@ Deno.serve(async (req) => {
           role: 'user',
           parts: [
             { inline_data: { mime_type: mimeType, data: audio } },
-            { text: buildPrompt(now, weekday, tz, existing, dayTimes) },
+            { text: buildPrompt(now, weekday, tz, existing, dayTimes, familyList, me) },
           ],
         },
       ],
@@ -304,7 +331,7 @@ Deno.serve(async (req) => {
     const parsed = JSON.parse(text);
     const today = now.slice(0, 10);
     const tasks = Array.isArray(parsed.tasks)
-      ? parsed.tasks.slice(0, 10).map((t: Record<string, unknown>) => cleanTask(t, today)).filter((t) => t.title)
+      ? parsed.tasks.slice(0, 10).map((t: Record<string, unknown>) => cleanTask(t, today, members)).filter((t) => t.title)
       : [];
     const INTENTS = ['create', 'move', 'complete', 'query'];
     let intent = INTENTS.includes(parsed.intent) ? parsed.intent : 'unknown';

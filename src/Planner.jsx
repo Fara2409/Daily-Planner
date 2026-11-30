@@ -263,7 +263,14 @@ export default function Planner({ user, lang, setLang, t }) {
     const [first, ...rest] = queue;
     setVoiceQueue(rest);
     setVoiceInfo({ transcript, total, n: total - rest.length });
-    setEditing({ task: { ...newTask(first.date), ...first }, isNew: true });
+    // «Напомни Айсель купить хлеб» → общее дело, исполнитель Айсель.
+    const { shared, assigneeId, ...fields } = first;
+    const task = { ...newTask(first.date), ...fields, ownerId: user.id };
+    if (family && shared) {
+      task.familyId = family.id;
+      task.assignee = people[assigneeId] ? assigneeId : null;
+    }
+    setEditing({ task, isNew: true });
     setView('week');
     setCursor(fromISO(first.date)); // показать неделю этого дела
     setSelected(first.date);
