@@ -363,3 +363,8 @@ button { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .slide-next, .slide-prev { animation: none; } }
 
 .repeat-end { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.85rem; color: var(--muted); margin-top: -4px; }
+
+/* ---------- «Отложить» ---------- */
+.snooze { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: var(--accent-soft); border-radius: 12px; }
+.snooze > span { font-size: 0.85rem; color: var(--muted); }
+.snooze__buttons { display: flex; flex-wrap: wrap; gap: 8px; }

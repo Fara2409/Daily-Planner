@@ -36,6 +36,11 @@ export default function DayCard({ iso, tasks, isToday, names, t, onAdd, onEdit, 
                   <span className="task__meta">
                     {task.time && <span>{task.time}</span>}
                     {task.remindAt && <span title={t('remind')}>🔔</span>}
+                    {task.snoozeAt && new Date(task.snoozeAt) > new Date() && (
+                      <span title={t('snoozeTitle')}>
+                        💤 {new Date(task.snoozeAt).toTimeString().slice(0, 5)}
+                      </span>
+                    )}
                     {task.repeat && (
                       <span title={t(task.repeat)}>
                         ↻ {t(task.repeat)}

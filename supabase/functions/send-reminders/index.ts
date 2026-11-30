@@ -33,9 +33,9 @@ function serviceKey() {
 
 // ---------- Текст уведомления на языке пользователя ----------
 const WORDS = {
-  ru: { today: 'Сегодня', tomorrow: 'Завтра', reminder: 'Напоминание' },
-  az: { today: 'Bu gün', tomorrow: 'Sabah', reminder: 'Xatırlatma' },
-  en: { today: 'Today', tomorrow: 'Tomorrow', reminder: 'Reminder' },
+  ru: { today: 'Сегодня', tomorrow: 'Завтра', reminder: 'Напоминание', snoozed: 'Отложенное напоминание' },
+  az: { today: 'Bu gün', tomorrow: 'Sabah', reminder: 'Xatırlatma', snoozed: 'Təxirə salınmış xatırlatma' },
+  en: { today: 'Today', tomorrow: 'Tomorrow', reminder: 'Reminder', snoozed: 'Snoozed reminder' },
 } as const;
 const LOCALES = { ru: 'ru-RU', az: 'az-Latn-AZ', en: 'en-GB' } as const;
 const AZ_MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avqust', 'sentyabr', 'oktyabr', 'noyabr', 'dekabr'];
@@ -79,6 +79,7 @@ function formatDay(iso: string, lang: Lang, todayISO: string) {
 type Due = {
   task_id: string; user_id: string; title: string; date: string; time: string | null;
   tz: string; repeat: string | null; fired_at: string; is_stale: boolean;
+  snooze?: boolean; // это отложенное напоминание («Отложить»)
 };
 
 function buildMessage(task: Due, lang: Lang) {
@@ -89,9 +90,10 @@ function buildMessage(task: Due, lang: Lang) {
   const when = [formatDay(eventDay, lang, today), task.time ? task.time.slice(0, 5) : ''].filter(Boolean).join(' · ');
   return {
     title: task.title,
-    body: `🔔 ${WORDS[lang].reminder}: ${when}`,
-    tag: task.task_id,
-    url: APP_URL,
+    body: `${task.snooze ? '💤' : '🔔'} ${task.snooze ? WORDS[lang].snoozed : WORDS[lang].reminder}: ${when}`,
+    tag: `${task.task_id}-${task.fired_at}`, // своё для каждого срабатывания, чтобы телефон каждый раз звонил
+    // По нажатию откроется приложение сразу на этом деле (с кнопками «Отложить»).
+    url: `${APP_URL}?task=${task.task_id}`,
   };
 }
 
@@ -108,13 +110,16 @@ Deno.serve(async (req) => {
 
   const db = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey(), { auth: { persistSession: false } });
 
-  // 1) Забираем напоминания, которым пора сработать.
-  const { data: due, error } = await db.rpc('claim_due_reminders');
-  if (error) {
-    console.error('claim', error);
+  // 1) Забираем напоминания, которым пора сработать: обычные и отложенные.
+  const [regular, snoozed] = await Promise.all([db.rpc('claim_due_reminders'), db.rpc('claim_due_snoozes')]);
+  if (regular.error || snoozed.error) {
+    console.error('claim', regular.error ?? snoozed.error);
     return new Response('db error', { status: 500 });
   }
-  const tasks = (due as Due[]).filter((t) => !t.is_stale);
+  const tasks = [
+    ...(regular.data as Due[]),
+    ...(snoozed.data as Due[]).map((t) => ({ ...t, snooze: true })),
+  ].filter((t) => !t.is_stale);
   if (!tasks.length) return Response.json({ sent: 0 });
 
   // 2) Устройства владельцев этих дел.

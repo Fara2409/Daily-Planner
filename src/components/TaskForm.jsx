@@ -4,7 +4,24 @@ import { useState } from 'react';
 import { REPEATS } from '../lib/recurrence.js';
 import { eveningBefore, todayISO, fromISO } from '../lib/dates.js';
 
-export default function TaskForm({ task, isNew, t, names, onSave, onDelete, onClose, heard, counter }) {
+// Варианты «Отложить»: через час, вечером (19:00; если уже поздно — завтра), завтра утром (09:00).
+function snoozeOptions(t) {
+  const now = new Date();
+  const at = (days, h) => {
+    const d = new Date(now);
+    d.setDate(d.getDate() + days);
+    d.setHours(h, 0, 0, 0);
+    return d;
+  };
+  const lateEvening = now.getHours() >= 18;
+  return [
+    { label: `⏰ ${t('snoozeHour')}`, at: new Date(now.getTime() + 60 * 60 * 1000) },
+    { label: `🌆 ${lateEvening ? t('snoozeTomorrowEvening') : t('snoozeEvening')}`, at: at(lateEvening ? 1 : 0, 19) },
+    { label: `☀️ ${t('snoozeTomorrowMorning')}`, at: at(1, 9) },
+  ];
+}
+
+export default function TaskForm({ task, isNew, t, names, onSave, onDelete, onClose, heard, counter, snooze }) {
   const [draft, setDraft] = useState(task);
   const [error, setError] = useState('');
 
@@ -23,6 +40,23 @@ export default function TaskForm({ task, isNew, t, names, onSave, onDelete, onCl
     <div className="sheet-backdrop" onClick={onClose}>
       <form className="sheet" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
         <h2>{isNew ? t('newTask') : t('editTask')}{counter && <span className="sheet__counter">{counter}</span>}</h2>
+        {snooze && (
+          <div className="snooze">
+            <span>{t('snoozeTitle')}</span>
+            <div className="snooze__buttons">
+              {snoozeOptions(t).map((o) => (
+                <button
+                  key={o.label}
+                  type="button"
+                  className="btn btn--small"
+                  onClick={() => onSave({ ...draft, snoozeAt: o.at.toISOString() })}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {heard && (
           <p className="heard">
             <span>{t('heard')}:</span> «{heard}»

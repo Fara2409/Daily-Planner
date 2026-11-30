@@ -8,6 +8,11 @@ export const LOCALES = { ru: 'ru-RU', az: 'az-Latn-AZ', en: 'en-GB' };
 
 const dict = {
   ru: {
+    snoozeTitle: 'Напомнить ещё раз:',
+    snoozeHour: 'Через час',
+    snoozeEvening: 'Вечером',
+    snoozeTomorrowEvening: 'Завтра вечером',
+    snoozeTomorrowMorning: 'Завтра утром',
     endRepeat: 'Завершить повтор',
     endRepeatConfirm: 'Завершить повтор? Сегодня будет последний раз, дальше дело не будет появляться и напоминать.',
     repeatEnded: 'Повтор завершён {date}.',
@@ -119,6 +124,11 @@ const dict = {
     next: 'Вперёд',
   },
   az: {
+    snoozeTitle: 'Yenidən xatırlat:',
+    snoozeHour: 'Bir saatdan sonra',
+    snoozeEvening: 'Axşam',
+    snoozeTomorrowEvening: 'Sabah axşam',
+    snoozeTomorrowMorning: 'Sabah səhər',
     endRepeat: 'Təkrarı bitir',
     endRepeatConfirm: 'Təkrar bitirilsin? Bu gün sonuncu dəfədir, sonra iş görünməyəcək və xatırlatmayacaq.',
     repeatEnded: 'Təkrar {date} tarixində bitib.',
@@ -230,6 +240,11 @@ const dict = {
     next: 'İrəli',
   },
   en: {
+    snoozeTitle: 'Remind me again:',
+    snoozeHour: 'In an hour',
+    snoozeEvening: 'This evening',
+    snoozeTomorrowEvening: 'Tomorrow evening',
+    snoozeTomorrowMorning: 'Tomorrow morning',
     endRepeat: 'End repeat',
     endRepeatConfirm: 'End the repeat? Today is the last time; after that the task will not appear or remind you.',
     repeatEnded: 'Repeat ended on {date}.',

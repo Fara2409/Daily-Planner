@@ -2,7 +2,7 @@
 // Этап 1: даёт приложению открываться без интернета (берёт файлы из кэша).
 // Этап 4: принимает push-уведомления от сервера и показывает их.
 
-const CACHE = 'daily-planner-v2';
+const CACHE = 'daily-planner-v3';
 
 self.addEventListener('install', () => self.skipWaiting());
 
@@ -51,15 +51,21 @@ self.addEventListener('push', (event) => {
   );
 });
 
-// Нажали на уведомление — открываем (или показываем уже открытое) приложение.
+// Нажали на уведомление — открываем приложение сразу на этом деле.
+// Если приложение уже открыто — показываем его и передаём, какое дело открыть.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const url = event.notification.data?.url || './';
+  const taskId = new URL(url, self.location.href).searchParams.get('task');
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
       for (const client of list) {
-        if ('focus' in client) return client.focus();
+        if ('focus' in client) {
+          if (taskId) client.postMessage({ type: 'open-task', id: taskId });
+          return client.focus();
+        }
       }
-      return self.clients.openWindow(event.notification.data?.url || './');
+      return self.clients.openWindow(url);
     })
   );
 });

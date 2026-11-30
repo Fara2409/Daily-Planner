@@ -32,6 +32,8 @@ export default function Planner({ user, lang, setLang, t }) {
   const [deleting, setDeleting] = useState(false);          // открыто окно «Удалить аккаунт»
   const [slide, setSlide] = useState('');                  // направление анимации: 'next' | 'prev'
   const touch = useRef(null);                              // где начался свайп
+  // Какое дело открыть, когда человек нажал на уведомление (?task=… или сообщение от фонового помощника)
+  const [openId, setOpenId] = useState(() => new URLSearchParams(window.location.search).get('task'));
 
   const names = dateNames(lang);
   const today = todayISO();
@@ -57,6 +59,27 @@ export default function Planner({ user, lang, setLang, t }) {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  // Приложение уже было открыто, а человек нажал на уведомление — фоновый помощник сообщает, какое дело.
+  useEffect(() => {
+    const onMessage = (e) => {
+      if (e.data?.type === 'open-task') {
+        setOpenId(e.data.id);
+        load(); // заодно обновим дела: пока приложение было свёрнуто, могло что-то измениться
+      }
+    };
+    navigator.serviceWorker?.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
+  }, [load]);
+
+  // Когда дела загружены — открываем нужное дело с кнопками «Отложить».
+  useEffect(() => {
+    if (!openId || !tasks) return;
+    const task = tasks.find((x) => x.id === openId);
+    if (task) setEditing({ task, isNew: false, snooze: true });
+    setOpenId(null);
+    window.history.replaceState(null, '', window.location.pathname); // убираем ?task=… из адреса
+  }, [openId, tasks]);
 
   // Выполнить сохранение в фоне; при ошибке — сообщить и вернуть данные с сервера.
   const sync = async (request) => {
@@ -280,6 +303,7 @@ export default function Planner({ user, lang, setLang, t }) {
           isNew={editing.isNew}
           t={t}
           names={names}
+          snooze={editing.snooze}
           onSave={save}
           onDelete={remove}
           onClose={closeForm}
