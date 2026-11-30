@@ -2,6 +2,10 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import './styles.css';
+import { capturePendingInvite } from './lib/family.js';
+
+// Открыли ссылку-приглашение в семью — запоминаем код до входа в аккаунт.
+capturePendingInvite();
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

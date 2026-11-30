@@ -58,7 +58,12 @@ Deno.serve(async (req) => {
   }
   if (body.confirm !== 'DELETE') return json(req, 400, { error: 'not_confirmed' });
 
-  // 3) Удаляем.
+  // 3) Сначала выходим из семьи: общие дела, которые создал этот человек,
+  //    остаются у семьи (иначе они удалились бы вместе с аккаунтом у всех).
+  const { error: leaveError } = await asUser.rpc('leave_family');
+  if (leaveError) console.error('leave_family', leaveError.message); // ещё нет семьи (SQL 009 не выполнен) — не мешает удалению
+
+  // 4) Удаляем.
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey(), { auth: { persistSession: false } });
   const { error: delError } = await admin.auth.admin.deleteUser(data.user.id);
   if (delError) {

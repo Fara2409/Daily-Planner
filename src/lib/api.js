@@ -25,6 +25,10 @@ const fromRow = (r) => ({
   doneDates: r.done_dates ?? [],
   tz: r.tz,
   createdAt: r.created_at,
+  ownerId: r.user_id,              // кто создал дело
+  familyId: r.family_id ?? null,   // общее дело семьи (null — личное)
+  assignee: r.assignee ?? null,    // «Кто делает» (null — все)
+  doneBy: r.done_by ?? null,       // кто отметил выполненным
 });
 
 const toRow = (t) => ({
@@ -43,6 +47,9 @@ const toRow = (t) => ({
   repeat_until: t.repeat && t.repeatUntil ? t.repeatUntil : null,
   done_dates: t.doneDates ?? [],
   tz: t.tz || Intl.DateTimeFormat().resolvedOptions().timeZone,
+  family_id: t.familyId || null,
+  assignee: t.familyId ? t.assignee || null : null,
+  done_by: t.doneBy || null,
   updated_at: new Date().toISOString(),
 });
 

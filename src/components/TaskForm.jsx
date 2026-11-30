@@ -38,11 +38,17 @@ function snoozeOptions(t, times) {
 
 export default function TaskForm({
   task, isNew, t, names, onSave, onDelete, onClose, heard, counter, snooze, dayTimes = DEFAULT_SETTINGS,
+  family = null, userId,
 }) {
   const [draft, setDraft] = useState(task);
   const [error, setError] = useState('');
 
   const set = (field) => (e) => setDraft({ ...draft, [field]: e.target.value });
+
+  // Общее дело сделать личным может только его автор (так же проверяет и сервер).
+  const lockedShared = !isNew && !!task.familyId && !!task.ownerId && task.ownerId !== userId;
+  const setShared = (shared) =>
+    setDraft({ ...draft, familyId: shared ? family.id : null, assignee: shared ? draft.assignee ?? null : null });
 
   const toggleReminder = (e) =>
     setDraft({ ...draft, remindAt: e.target.checked ? eveningBefore(draft.date, dayTimes.eveningTime) : '', remind2At: '' });
@@ -134,6 +140,62 @@ export default function TaskForm({
               >
                 ⏹ {t('endRepeat')}
               </button>
+            )}
+          </div>
+        )}
+
+        {family && (
+          <div className="share">
+            <div className="segmented segmented--full" role="radiogroup">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={!draft.familyId}
+                className={!draft.familyId ? 'is-active' : ''}
+                onClick={() => setShared(false)}
+                disabled={lockedShared}
+              >
+                🔒 {t('personal')}
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={!!draft.familyId}
+                className={draft.familyId ? 'is-active' : ''}
+                onClick={() => setShared(true)}
+              >
+                👥 {t('shared')}
+              </button>
+            </div>
+            {lockedShared && <p className="hint">{t('sharedOnlyAuthor')}</p>}
+
+            {draft.familyId && (
+              <div className="who">
+                <span className="who__label">{t('whoDoes')}</span>
+                <div className="chips">
+                  <button
+                    type="button"
+                    className={`chip${!draft.assignee ? ' is-active' : ''}`}
+                    onClick={() => setDraft({ ...draft, assignee: null })}
+                  >
+                    👥 {t('everyone')}
+                  </button>
+                  {family.members.map((m) => (
+                    <button
+                      key={m.userId}
+                      type="button"
+                      className={`chip${draft.assignee === m.userId ? ' is-active' : ''}`}
+                      style={{ '--chip': m.color }}
+                      onClick={() => setDraft({ ...draft, assignee: m.userId })}
+                    >
+                      <span className="avatar avatar--xs" style={{ background: m.color }}>
+                        {m.name.slice(0, 1).toUpperCase()}
+                      </span>
+                      {m.userId === userId ? t('me') : m.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
           </div>
         )}

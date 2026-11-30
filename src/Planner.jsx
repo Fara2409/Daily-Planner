@@ -1,7 +1,7 @@
 // Планировщик: шапка, переключатель Неделя/Месяц, календарь и кнопка «+».
 // Дела хранятся на сервере Supabase; на экране мы сразу показываем изменение,
 // а сохранение идёт в фоне (если не удалось — показываем ошибку и перезагружаем).
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import DayCard from './components/DayCard.jsx';
 import MonthGrid from './components/MonthGrid.jsx';
 import TaskForm from './components/TaskForm.jsx';
@@ -12,6 +12,9 @@ import Agenda from './components/Agenda.jsx';
 import DeleteAccount from './components/DeleteAccount.jsx';
 import SettingsSheet from './components/SettingsSheet.jsx';
 import SearchSheet from './components/SearchSheet.jsx';
+import FamilySheet from './components/FamilySheet.jsx';
+import JoinFamilySheet from './components/JoinFamilySheet.jsx';
+import { loadFamily, getPendingInvite } from './lib/family.js';
 import { DEFAULT_SETTINGS, loadSettings } from './lib/settings.js';
 import { addDays, addMonths, fromISO, todayISO, toISO, weekDays } from './lib/dates.js';
 import { occursOn, isDone, nextOccurrence, badgeCount } from './lib/recurrence.js';
@@ -20,7 +23,7 @@ import { LOCALES } from './lib/i18n.js';
 import { newTask, getSetting, setSetting, loadLocalTasks, clearLocalTasks } from './lib/storage.js';
 import { dateNames } from './lib/i18n.js';
 import * as api from './lib/api.js';
-import { signOut } from './lib/supabase.js';
+import { signOut, supabase } from './lib/supabase.js';
 
 // Сортировка: сначала дела со временем (по времени), потом без времени.
 const byTime = (a, b) => (a.time || '99').localeCompare(b.time || '99');
@@ -32,6 +35,9 @@ export default function Planner({ user, lang, setLang, t }) {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);     // окно поиска
+  const [family, setFamily] = useState(null);              // моя семья { id, name, members } или null
+  const [familyOpen, setFamilyOpen] = useState(false);     // окно «Семья»
+  const [joinToken, setJoinToken] = useState(getPendingInvite); // открыли ссылку-приглашение
   const [cursor, setCursor] = useState(() => new Date()); // какую неделю/месяц показываем
   const [selected, setSelected] = useState(todayISO);      // выбранный день в режиме «Месяц»
   const [tasks, setTasks] = useState(null);                // null = ещё загружаем
@@ -76,18 +82,63 @@ export default function Planner({ user, lang, setLang, t }) {
 
   useEffect(() => { load(); }, [load]);
 
+  // --- семья ---
+  const reloadFamily = useCallback(async () => {
+    try {
+      setFamily(await loadFamily(user.id));
+    } catch (e) {
+      console.error('family', e);
+    }
+  }, [user.id]);
+  useEffect(() => { reloadFamily(); }, [reloadFamily]);
+  // Участники по id: для кружков «Кто делает» и «✓ Айсель».
+  const people = useMemo(
+    () => Object.fromEntries((family?.members ?? []).map((m) => [m.userId, m])),
+    [family]
+  );
+  // Вступили / вышли / создали семью — обновляем и семью, и дела.
+  const familyChanged = async () => {
+    await reloadFamily();
+    await load();
+  };
+
+  // Мгновенное обновление: кто-то из семьи добавил или отметил дело — сразу подтягиваем изменения.
+  // Небольшая пауза, чтобы несколько изменений подряд не вызывали несколько загрузок.
+  useEffect(() => {
+    let timer = null;
+    const channel = supabase
+      .channel('tasks-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          load();
+          reloadFamily(); // в семью мог вступить новый человек — чтобы показать «✓ Айсель»
+        }, 400);
+      })
+      .subscribe();
+    return () => {
+      clearTimeout(timer);
+      supabase.removeChannel(channel);
+    };
+  }, [load, reloadFamily]);
+
   // Вернулись в приложение (оно было свёрнуто) — обновляем дела: мог наступить новый день
   // или что-то поменялось на другом устройстве.
   useEffect(() => {
-    const onVisible = () => { if (document.visibilityState === 'visible') load(); };
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      load();
+      reloadFamily();
+    };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [load]);
+  }, [load, reloadFamily]);
 
   // Число на иконке приложения: сколько дел осталось на сегодня + просроченные.
   useEffect(() => {
-    if (tasks) setBadge(badgeCount(tasks, today));
-  }, [tasks, today]);
+    // Общие дела, порученные другому человеку, в моё число не входят.
+    if (tasks) setBadge(badgeCount(tasks.filter((x) => !x.assignee || x.assignee === user.id), today));
+  }, [tasks, today, user.id]);
 
   // Настройки с сервера (и сохранить часовой пояс/язык устройства для утренней сводки).
   useEffect(() => {
@@ -167,10 +218,16 @@ export default function Planner({ user, lang, setLang, t }) {
   };
 
   // --- действия с делами ---
-  const openNew = (iso) => setEditing({ task: newTask(iso), isNew: true });
+  // Новое дело: если в прошлый раз создавали общее — предлагаем общее снова.
+  const openNew = (iso) => {
+    const task = { ...newTask(iso), ownerId: user.id };
+    if (family && getSetting('lastShared') === '1') task.familyId = family.id;
+    setEditing({ task, isNew: true });
+  };
   const openEdit = (task) => setEditing({ task, isNew: false });
 
   const save = (task) => {
+    if (editing?.isNew && family) setSetting('lastShared', task.familyId ? '1' : '0');
     setTasks((prev) =>
       prev.some((x) => x.id === task.id) ? prev.map((x) => (x.id === task.id ? task : x)) : [...prev, task]
     );
@@ -185,11 +242,13 @@ export default function Planner({ user, lang, setLang, t }) {
     sync(api.deleteTask(id));
   };
 
+  const dones = (task) => (task.doneDates ?? []).length;
   const toggleDone = (task, iso) => {
     const doneDates = isDone(task, iso)
       ? task.doneDates.filter((d) => d !== iso)
       : [...(task.doneDates ?? []), iso];
-    const updated = { ...task, doneDates };
+    // Кто отметил — видно всей семье («✓ Айсель»).
+    const updated = { ...task, doneDates, doneBy: doneDates.length > dones(task) ? user.id : doneDates.length ? task.doneBy : null };
     setTasks((prev) => prev.map((x) => (x.id === task.id ? updated : x)));
     sync(api.saveTask(updated));
   };
@@ -316,7 +375,7 @@ export default function Planner({ user, lang, setLang, t }) {
       ? `${names.dayMonthShort(days[0])} – ${names.dayMonthShort(days[6])} ${days[6].getFullYear()}`
       : names.monthYear(cursor);
 
-  const dayProps = { names, t, onAdd: openNew, onEdit: openEdit, onToggle: toggleDone };
+  const dayProps = { names, t, onAdd: openNew, onEdit: openEdit, onToggle: toggleDone, people, userId: user.id };
 
   return (
     <div className="app">
@@ -324,6 +383,7 @@ export default function Planner({ user, lang, setLang, t }) {
         <h1>Daily Planner</h1>
         <div className="topbar__right">
           <LangSwitch lang={lang} onChange={setLang} />
+          <button className="icon-btn" onClick={() => setFamilyOpen(true)} aria-label={t('family')}>👥</button>
           <button className="icon-btn" onClick={() => setSearchOpen(true)} aria-label={t('search')}>🔍</button>
           <button className="icon-btn" onClick={() => setSettingsOpen(true)} aria-label={t('settings')}>⚙️</button>
         </div>
@@ -426,6 +486,30 @@ export default function Planner({ user, lang, setLang, t }) {
         />
       )}
 
+      {familyOpen && (
+        <FamilySheet
+          t={t}
+          user={user}
+          family={family}
+          onChanged={familyChanged}
+          onClose={() => setFamilyOpen(false)}
+        />
+      )}
+
+      {joinToken && (
+        <JoinFamilySheet
+          t={t}
+          user={user}
+          token={joinToken}
+          onJoined={async () => {
+            setJoinToken(null);
+            await familyChanged();
+            setFamilyOpen(true); // показываем семью, в которую вступили
+          }}
+          onClose={() => setJoinToken(null)}
+        />
+      )}
+
       {/* Поиск остаётся открытым под окном дела: закрыли дело — вернулись к результатам. */}
       {searchOpen && (
         <SearchSheet
@@ -458,6 +542,8 @@ export default function Planner({ user, lang, setLang, t }) {
           names={names}
           snooze={editing.snooze}
           dayTimes={settings}
+          family={family}
+          userId={user.id}
           onSave={save}
           onDelete={remove}
           onClose={closeForm}
