@@ -390,3 +390,26 @@ button { cursor: pointer; }
 .reminders__add { align-self: flex-start; font-size: 0.95rem; padding: 4px 0; }
 .reminders__second .icon-btn { flex-shrink: 0; font-size: 1rem; }
 .sheet .row--3 { gap: 8px; }
+
+/* ---------- Поиск ---------- */
+.sheet-backdrop--top { align-items: flex-start; }
+.sheet--search {
+  border-radius: 0 0 20px 20px;
+  padding-top: calc(env(safe-area-inset-top) + 12px);
+  max-height: 85vh;
+}
+.search__bar { display: flex; gap: 8px; align-items: center; }
+.search__bar input { flex: 1; min-width: 0; }
+.search__results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.search__item {
+  width: 100%; text-align: left;
+  border: 1px solid var(--line); border-radius: 12px;
+  background: var(--bg); color: var(--text);
+  padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 3px;
+  font-size: 1rem;
+}
+.search__meta { display: flex; flex-wrap: wrap; gap: 10px; color: var(--muted); font-size: 0.8rem; }
+.search__notes { color: var(--muted); font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search__item.is-done .search__title { text-decoration: line-through; color: var(--muted); }
+.search__item.is-past { opacity: 0.75; }

@@ -11,6 +11,7 @@ import NotificationsCard from './components/NotificationsCard.jsx';
 import Agenda from './components/Agenda.jsx';
 import DeleteAccount from './components/DeleteAccount.jsx';
 import SettingsSheet from './components/SettingsSheet.jsx';
+import SearchSheet from './components/SearchSheet.jsx';
 import { DEFAULT_SETTINGS, loadSettings } from './lib/settings.js';
 import { addDays, addMonths, fromISO, todayISO, toISO, weekDays } from './lib/dates.js';
 import { occursOn, isDone, nextOccurrence, badgeCount } from './lib/recurrence.js';
@@ -30,6 +31,7 @@ export default function Planner({ user, lang, setLang, t }) {
   );
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);     // окно поиска
   const [cursor, setCursor] = useState(() => new Date()); // какую неделю/месяц показываем
   const [selected, setSelected] = useState(todayISO);      // выбранный день в режиме «Месяц»
   const [tasks, setTasks] = useState(null);                // null = ещё загружаем
@@ -322,6 +324,7 @@ export default function Planner({ user, lang, setLang, t }) {
         <h1>Daily Planner</h1>
         <div className="topbar__right">
           <LangSwitch lang={lang} onChange={setLang} />
+          <button className="icon-btn" onClick={() => setSearchOpen(true)} aria-label={t('search')}>🔍</button>
           <button className="icon-btn" onClick={() => setSettingsOpen(true)} aria-label={t('settings')}>⚙️</button>
         </div>
       </header>
@@ -420,6 +423,18 @@ export default function Planner({ user, lang, setLang, t }) {
           settings={settings}
           onSaved={(s) => { setSettings(s); setSettingsOpen(false); }}
           onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
+      {/* Поиск остаётся открытым под окном дела: закрыли дело — вернулись к результатам. */}
+      {searchOpen && (
+        <SearchSheet
+          tasks={list}
+          today={today}
+          t={t}
+          names={names}
+          onOpen={openEdit}
+          onClose={() => setSearchOpen(false)}
         />
       )}
 
