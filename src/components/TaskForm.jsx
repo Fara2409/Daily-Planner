@@ -32,7 +32,9 @@ export default function TaskForm({ task, isNew, t, names, onSave, onDelete, onCl
         <label>
           {t('title')}
           <input
-            autoFocus
+            // Клавиатура открывается сама только для нового дела, добавленного вручную.
+            // При просмотре дела и после голосового ввода — не мешаем: всё уже заполнено.
+            autoFocus={isNew && !heard}
             value={draft.title}
             onChange={(e) => { setError(''); set('title')(e); }}
             placeholder={t('titlePlaceholder')}
