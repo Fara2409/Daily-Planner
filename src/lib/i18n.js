@@ -8,6 +8,11 @@ export const LOCALES = { ru: 'ru-RU', az: 'az-Latn-AZ', en: 'en-GB' };
 
 const dict = {
   ru: {
+    settings: 'Настройки',
+    digestTitle: 'Утренняя сводка',
+    digestHint: 'Одно уведомление утром со списком дел на сегодня. Если дел нет — не приходит.',
+    digestEnable: 'Присылать сводку',
+    digestTime: 'Время сводки',
     snoozeTitle: 'Напомнить ещё раз:',
     snoozeHour: 'Через час',
     snoozeEvening: 'Вечером',
@@ -124,6 +129,11 @@ const dict = {
     next: 'Вперёд',
   },
   az: {
+    settings: 'Ayarlar',
+    digestTitle: 'Səhər xülasəsi',
+    digestHint: 'Səhər bu günün işlərinin siyahısı ilə bir bildiriş. İş yoxdursa, gəlmir.',
+    digestEnable: 'Xülasəni göndər',
+    digestTime: 'Xülasənin vaxtı',
     snoozeTitle: 'Yenidən xatırlat:',
     snoozeHour: 'Bir saatdan sonra',
     snoozeEvening: 'Axşam',
@@ -240,6 +250,11 @@ const dict = {
     next: 'İrəli',
   },
   en: {
+    settings: 'Settings',
+    digestTitle: 'Morning summary',
+    digestHint: "One notification in the morning with today's tasks. Not sent if there is nothing planned.",
+    digestEnable: 'Send the summary',
+    digestTime: 'Summary time',
     snoozeTitle: 'Remind me again:',
     snoozeHour: 'In an hour',
     snoozeEvening: 'This evening',

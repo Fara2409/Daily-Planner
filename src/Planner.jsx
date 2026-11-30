@@ -10,6 +10,8 @@ import VoiceButton from './components/VoiceButton.jsx';
 import NotificationsCard from './components/NotificationsCard.jsx';
 import Agenda from './components/Agenda.jsx';
 import DeleteAccount from './components/DeleteAccount.jsx';
+import SettingsSheet from './components/SettingsSheet.jsx';
+import { DEFAULT_SETTINGS, loadSettings } from './lib/settings.js';
 import { addDays, addMonths, fromISO, todayISO, toISO, weekDays } from './lib/dates.js';
 import { occursOn, isDone } from './lib/recurrence.js';
 import { newTask, getSetting, setSetting, loadLocalTasks, clearLocalTasks } from './lib/storage.js';
@@ -21,7 +23,11 @@ import { signOut } from './lib/supabase.js';
 const byTime = (a, b) => (a.time || '99').localeCompare(b.time || '99');
 
 export default function Planner({ user, lang, setLang, t }) {
-  const [view, setView] = useState(() => getSetting('view', 'week'));
+  const [view, setView] = useState(
+    () => new URLSearchParams(window.location.search).get('view') || getSetting('view', 'week')
+  );
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [cursor, setCursor] = useState(() => new Date()); // какую неделю/месяц показываем
   const [selected, setSelected] = useState(todayISO);      // выбранный день в режиме «Месяц»
   const [tasks, setTasks] = useState(null);                // null = ещё загружаем
@@ -39,6 +45,11 @@ export default function Planner({ user, lang, setLang, t }) {
   const today = todayISO();
 
   useEffect(() => { setSetting('view', view); }, [view]);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has('view')) {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  }, []);
 
   // --- загрузка дел с сервера ---
   const load = useCallback(async () => {
@@ -60,11 +71,17 @@ export default function Planner({ user, lang, setLang, t }) {
 
   useEffect(() => { load(); }, [load]);
 
-  // Приложение уже было открыто, а человек нажал на уведомление — фоновый помощник сообщает, какое дело.
+  // Настройки с сервера (и сохранить часовой пояс/язык устройства для утренней сводки).
+  useEffect(() => {
+    loadSettings(user.id, lang).then(setSettings).catch((e) => console.error('settings', e));
+  }, [user.id, lang]);
+
+  // Приложение уже было открыто, а человек нажал на уведомление — фоновый помощник сообщает, что открыть.
   useEffect(() => {
     const onMessage = (e) => {
-      if (e.data?.type === 'open-task') {
-        setOpenId(e.data.id);
+      if (e.data?.type === 'open-task') setOpenId(e.data.id);
+      if (e.data?.type === 'open-view') setView(e.data.view);
+      if (e.data?.type === 'open-task' || e.data?.type === 'open-view') {
         load(); // заодно обновим дела: пока приложение было свёрнуто, могло что-то измениться
       }
     };
@@ -209,7 +226,10 @@ export default function Planner({ user, lang, setLang, t }) {
     <div className="app">
       <header className="topbar">
         <h1>Daily Planner</h1>
-        <LangSwitch lang={lang} onChange={setLang} />
+        <div className="topbar__right">
+          <LangSwitch lang={lang} onChange={setLang} />
+          <button className="icon-btn" onClick={() => setSettingsOpen(true)} aria-label={t('settings')}>⚙️</button>
+        </div>
       </header>
 
       <nav className="toolbar">
@@ -284,6 +304,16 @@ export default function Planner({ user, lang, setLang, t }) {
       </footer>
 
       {deleting && <DeleteAccount t={t} onClose={() => setDeleting(false)} />}
+
+      {settingsOpen && (
+        <SettingsSheet
+          t={t}
+          userId={user.id}
+          settings={settings}
+          onSaved={(s) => { setSettings(s); setSettingsOpen(false); }}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
 
       <div className="actions">
         <VoiceButton t={t} onResult={onVoiceResult} onError={onVoiceError} />

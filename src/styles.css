@@ -368,3 +368,10 @@ button { cursor: pointer; }
 .snooze { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: var(--accent-soft); border-radius: 12px; }
 .snooze > span { font-size: 0.85rem; color: var(--muted); }
 .snooze__buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ---------- Настройки ---------- */
+.topbar__right { display: flex; align-items: center; gap: 8px; }
+.topbar__right .icon-btn { font-size: 1.05rem; }
+.settings-group { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.settings-group h3 { margin: 0; font-size: 1rem; }
+.settings-group .hint { margin: 0; }
