@@ -51,19 +51,37 @@ function json(req: Request, status: number, body: unknown) {
 }
 
 // Инструкция для ИИ. Пишем по-английски — модели так понимают точнее,
-// но отвечать про названия дел ИИ будет на языке пользователя.
-function buildPrompt(now: string, weekday: string, tz: string) {
+// но названия дел ИИ пишет на языке пользователя.
+function buildPrompt(now: string, weekday: string, tz: string, existing: string) {
   return `You are the scheduling assistant of a reminder app called Daily Planner.
 The user speaks Russian, Azerbaijani or English (sometimes mixed).
 Current local date and time of the user: ${now} (${weekday}), time zone ${tz}.
 
 IMPORTANT: work ONLY with what is actually said in the audio. Never invent or guess content.
 If the audio is silent, too quiet, only noise, or the speech is unclear, return
-"understood": false, "transcript": "" and an empty "tasks" list.
+"understood": false, "intent": "unknown", "transcript": "" and an empty "tasks" list.
 
-Listen to the audio and return JSON:
-- "transcript": exact transcription of what the user said, in the original language.
-- "tasks": every task / event / reminder mentioned. For each task:
+The user's existing tasks (id | title | date | time | repeat):
+${existing || '(none)'}
+
+First decide the "intent":
+- "create"   — the user describes NEW task(s), events or reminders.
+- "move"     — the user asks to reschedule / move / postpone an EXISTING task
+               ("перенеси стрижку на воскресенье", "taşı", "move the dentist to Friday").
+- "complete" — the user says an EXISTING task is done or asks to mark it done
+               ("я отменил подписку", "отметь врача", "etdim", "I paid the internet").
+- "query"    — the user asks what is planned ("что у меня завтра?", "sabah nə var?", "what's on Friday?").
+- "unknown"  — anything else.
+
+For "move" and "complete": put the id of the matching existing task into "targetId"
+(match by meaning, names of people, places; the user may use other words or another language).
+If no existing task clearly matches, use intent "unknown".
+For "move": "newDate" = the new day "YYYY-MM-DD"; "newTime" = new time "HH:MM" or "" to keep the old time.
+For "query": "queryDate" = the day the user asks about, "YYYY-MM-DD" (today if not said).
+
+Always return "transcript": exact transcription of what the user said, in the original language.
+
+For "create", fill "tasks" — every task / event / reminder mentioned. For each task:
   - "title": short title in the SAME language the user spoke. Keep names of people and places
     (e.g. "Фархад — стрижка", "Отменить подписку"). Do not put dates or times in the title.
   - "date": the day of the event, "YYYY-MM-DD". Resolve relative words ("завтра", "sabah",
@@ -80,7 +98,8 @@ Listen to the audio and return JSON:
     Use something other than "none" ONLY if the user explicitly says it repeats
     ("каждый месяц", "hər həftə", "every year"...).
   - "notes": useful extra details, or "".
-- "understood": false if there is no task in the audio (silence, noise, unrelated talk), otherwise true.`;
+For other intents return an empty "tasks" list.
+"understood": false if nothing useful was said, otherwise true.`;
 }
 
 const RESPONSE_SCHEMA = {
@@ -88,6 +107,11 @@ const RESPONSE_SCHEMA = {
   properties: {
     transcript: { type: 'STRING' },
     understood: { type: 'BOOLEAN' },
+    intent: { type: 'STRING' },
+    targetId: { type: 'STRING' },
+    newDate: { type: 'STRING' },
+    newTime: { type: 'STRING' },
+    queryDate: { type: 'STRING' },
     tasks: {
       type: 'ARRAY',
       items: {
@@ -104,7 +128,7 @@ const RESPONSE_SCHEMA = {
       },
     },
   },
-  required: ['transcript', 'understood', 'tasks'],
+  required: ['transcript', 'understood', 'intent', 'tasks'],
 };
 
 // Проверяем ответ ИИ: доверять ему вслепую нельзя.
@@ -164,6 +188,20 @@ Deno.serve(async (req) => {
   }
   if (count > DAILY_LIMIT) return json(req, 429, { error: 'daily_limit', limit: DAILY_LIMIT });
 
+  // Краткий список дел пользователя — чтобы ИИ понял, о каком деле речь
+  // в командах «перенеси…», «я сделал…». Только название, дата и время, без заметок.
+  const fromDate = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+  const { data: myTasks } = await supabase
+    .from('tasks')
+    .select('id, title, date, time, repeat')
+    .or(`date.gte.${fromDate},repeat.not.is.null`)
+    .order('date')
+    .limit(150);
+  const known = new Set((myTasks ?? []).map((t) => t.id));
+  const existing = (myTasks ?? [])
+    .map((t) => `${t.id} | ${String(t.title).slice(0, 80)} | ${t.date} | ${t.time ? String(t.time).slice(0, 5) : ''} | ${t.repeat ?? ''}`)
+    .join('\n');
+
   // 4) Отправляем аудио в Gemini.
   //    Если модель перегружена (503) или упёрлась в лимит (429) — ждём и пробуем ещё раз,
   //    а потом переходим на запасную модель.
@@ -174,7 +212,7 @@ Deno.serve(async (req) => {
           role: 'user',
           parts: [
             { inline_data: { mime_type: mimeType, data: audio } },
-            { text: buildPrompt(now, weekday, tz) },
+            { text: buildPrompt(now, weekday, tz, existing) },
           ],
         },
       ],
@@ -248,9 +286,21 @@ Deno.serve(async (req) => {
     const tasks = Array.isArray(parsed.tasks)
       ? parsed.tasks.slice(0, 10).map((t: Record<string, unknown>) => cleanTask(t, today)).filter((t) => t.title)
       : [];
+    const INTENTS = ['create', 'move', 'complete', 'query'];
+    let intent = INTENTS.includes(parsed.intent) ? parsed.intent : 'unknown';
+    // Дело для «перенеси» / «сделал» должно быть из списка пользователя — проверяем.
+    const targetId = known.has(parsed.targetId) ? parsed.targetId : '';
+    if ((intent === 'move' || intent === 'complete') && !targetId) intent = 'not_found';
+    if (intent === 'move' && !isDate(parsed.newDate)) intent = 'not_found';
+    if (intent === 'create' && !tasks.length) intent = 'unknown';
     return json(req, 200, {
       transcript: String(parsed.transcript ?? '').slice(0, 2000),
-      understood: parsed.understood !== false && tasks.length > 0,
+      understood: parsed.understood !== false && intent !== 'unknown',
+      intent,
+      targetId,
+      newDate: isDate(parsed.newDate) ? parsed.newDate : '',
+      newTime: isTime(parsed.newTime) ? parsed.newTime : '',
+      queryDate: isDate(parsed.queryDate) ? parsed.queryDate : now.slice(0, 10),
       tasks,
     });
   } catch (e) {

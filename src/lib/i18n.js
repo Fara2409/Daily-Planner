@@ -8,6 +8,8 @@ export const LOCALES = { ru: 'ru-RU', az: 'az-Latn-AZ', en: 'en-GB' };
 
 const dict = {
   ru: {
+    voiceCompleteConfirm: 'Отметить «{title}» выполненным?',
+    v_not_found: 'Не нашёл такое дело. Скажите название точнее, например: «перенеси стрижку с Фархадом на воскресенье».',
     settings: 'Настройки',
     digestTitle: 'Утренняя сводка',
     digestHint: 'Одно уведомление утром со списком дел на сегодня. Если дел нет — не приходит.',
@@ -129,6 +131,8 @@ const dict = {
     next: 'Вперёд',
   },
   az: {
+    voiceCompleteConfirm: '«{title}» icra edilmiş kimi qeyd edilsin?',
+    v_not_found: 'Belə iş tapmadım. Adını daha dəqiq deyin, məsələn: «Fərhadla saç kəsimini bazar gününə köçür».',
     settings: 'Ayarlar',
     digestTitle: 'Səhər xülasəsi',
     digestHint: 'Səhər bu günün işlərinin siyahısı ilə bir bildiriş. İş yoxdursa, gəlmir.',
@@ -250,6 +254,8 @@ const dict = {
     next: 'İrəli',
   },
   en: {
+    voiceCompleteConfirm: 'Mark “{title}” as done?',
+    v_not_found: 'Could not find that task. Say the name more precisely, e.g. “move the haircut with Farhad to Sunday”.',
     settings: 'Settings',
     digestTitle: 'Morning summary',
     digestHint: "One notification in the morning with today's tasks. Not sent if there is nothing planned.",

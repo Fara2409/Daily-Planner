@@ -13,7 +13,8 @@ import DeleteAccount from './components/DeleteAccount.jsx';
 import SettingsSheet from './components/SettingsSheet.jsx';
 import { DEFAULT_SETTINGS, loadSettings } from './lib/settings.js';
 import { addDays, addMonths, fromISO, todayISO, toISO, weekDays } from './lib/dates.js';
-import { occursOn, isDone } from './lib/recurrence.js';
+import { occursOn, isDone, nextOccurrence } from './lib/recurrence.js';
+import { LOCALES } from './lib/i18n.js';
 import { newTask, getSetting, setSetting, loadLocalTasks, clearLocalTasks } from './lib/storage.js';
 import { dateNames } from './lib/i18n.js';
 import * as api from './lib/api.js';
@@ -36,6 +37,7 @@ export default function Planner({ user, lang, setLang, t }) {
   const [voiceInfo, setVoiceInfo] = useState(null);        // { transcript, total } для подписи в форме
   const [error, setError] = useState(''); // ключ перевода ошибки, например 'errorSave'
   const [deleting, setDeleting] = useState(false);          // открыто окно «Удалить аккаунт»
+  const [answer, setAnswer] = useState(null);              // ответ на «что у меня завтра?» { title, lines }
   const [slide, setSlide] = useState('');                  // направление анимации: 'next' | 'prev'
   const touch = useRef(null);                              // где начался свайп
   // Какое дело открыть, когда человек нажал на уведомление (?task=… или сообщение от фонового помощника)
@@ -193,9 +195,78 @@ export default function Planner({ user, lang, setLang, t }) {
   };
 
   const onVoiceResult = (res) => {
-    if (!res?.understood || !res.tasks?.length) return setError('v_not_understood');
+    if (!res?.understood) return setError('v_not_understood');
     setError('');
-    openVoiceTask(res.tasks, res.tasks.length, res.transcript);
+    setAnswer(null);
+    const target = list.find((x) => x.id === res.targetId);
+
+    switch (res.intent) {
+      case 'create':
+        return openVoiceTask(res.tasks, res.tasks.length, res.transcript);
+
+      case 'move': {
+        // «Перенеси стрижку на воскресенье»: открываем дело с новой датой — человек проверяет и сохраняет.
+        if (!target) return setError('v_not_found');
+        const shiftDays = Math.round((fromISO(res.newDate) - fromISO(target.date)) / 86400000);
+        let remindAt = target.remindAt;
+        if (remindAt) {
+          // напоминание сдвигаем на столько же дней, время напоминания сохраняем
+          const [d, tm] = remindAt.split('T');
+          remindAt = `${toISO(addDays(fromISO(d), shiftDays))}T${tm}`;
+        }
+        const moved = { ...target, date: res.newDate, time: res.newTime || target.time, remindAt };
+        setVoiceInfo({ transcript: res.transcript, total: 1, n: 1 });
+        setEditing({ task: moved, isNew: false });
+        setView('week');
+        setCursor(fromISO(res.newDate));
+        return;
+      }
+
+      case 'complete': {
+        // «Я отменил подписку»: спрашиваем подтверждение и ставим галочку.
+        if (!target) return setError('v_not_found');
+        const iso = !target.repeat ? target.date
+          : target.repeat === 'daily' ? today
+          : nextOccurrence(target, today) ?? today;
+        if (isDone(target, iso)) return;
+        if (window.confirm(t('voiceCompleteConfirm').replace('{title}', target.title))) toggleDone(target, iso);
+        return;
+      }
+
+      case 'query': {
+        // «Что у меня завтра?»: показываем день, список сверху и читаем вслух.
+        const iso = res.queryDate;
+        const dayTasks = tasksOn(iso).filter((x) => !isDone(x, iso));
+        const dayName =
+          iso === today ? t('today')
+          : iso === toISO(addDays(fromISO(today), 1)) ? t('tomorrow')
+          : `${names.weekday(fromISO(iso))}, ${names.dayMonth(fromISO(iso))}`;
+        const lines = dayTasks.map((x) => (x.time ? `${x.time} — ${x.title}` : x.title));
+        setAnswer({ title: dayName, lines });
+        setView('week');
+        setCursor(fromISO(iso));
+        speak(lines.length ? `${dayName}: ${lines.join('. ')}` : `${dayName}: ${t('empty')}`);
+        return;
+      }
+
+      case 'not_found':
+        return setError('v_not_found');
+
+      default:
+        return setError('v_not_understood');
+    }
+  };
+
+  // Прочитать ответ вслух (встроенный синтезатор речи телефона).
+  const speak = (text) => {
+    try {
+      window.speechSynthesis?.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = LOCALES[lang];
+      window.speechSynthesis?.speak(u);
+    } catch {
+      /* нет синтезатора — просто показываем текст */
+    }
   };
 
   const onVoiceError = (code) => setError(`v_${code}`);
@@ -260,6 +331,20 @@ export default function Planner({ user, lang, setLang, t }) {
             <button className="btn btn--small" onClick={load}>{t('retry')}</button>
           ) : (
             <button className="icon-btn" onClick={() => setError('')} aria-label="OK">×</button>
+          )}
+        </div>
+      )}
+
+      {answer && (
+        <div className="answer" role="status">
+          <div className="answer__head">
+            <strong>🗓 {answer.title}</strong>
+            <button className="icon-btn" onClick={() => { setAnswer(null); window.speechSynthesis?.cancel(); }} aria-label="OK">×</button>
+          </div>
+          {answer.lines.length ? (
+            <ul>{answer.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
+          ) : (
+            <p>{t('empty')}</p>
           )}
         </div>
       )}
