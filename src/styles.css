@@ -382,3 +382,10 @@ button { cursor: pointer; }
 .answer ul { margin: 8px 0 0; padding-left: 20px; }
 .answer li { margin: 2px 0; }
 .answer p { margin: 8px 0 0; color: var(--muted); }
+
+/* Несколько напоминаний */
+.reminders { display: flex; flex-direction: column; gap: 8px; }
+.reminders__second { display: flex; gap: 8px; align-items: center; }
+.reminders__second input { flex: 1; min-width: 0; }
+.reminders__add { align-self: flex-start; font-size: 0.95rem; padding: 4px 0; }
+.reminders__second .icon-btn { flex-shrink: 0; font-size: 1rem; }

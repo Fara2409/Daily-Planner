@@ -94,6 +94,9 @@ For "create", fill "tasks" — every task / event / reminder mentioned. For each
     evening = 19:00, night = 21:00. "Remind me the day before" without time = previous day 19:00.
     If the user asks to be reminded but gives no time: 1 hour before the event time,
     or 09:00 on the event day if the event has no time.
+  - "remind2At": a SECOND reminder, same format, only if the user asks for two reminders
+    ("напомни накануне вечером и за час", "remind me the day before and an hour before").
+    Put the earlier one in "remindAt" and the later one in "remind2At". Otherwise "".
   - "repeat": one of "none", "daily", "weekly", "monthly", "yearly".
     Use something other than "none" ONLY if the user explicitly says it repeats
     ("каждый месяц", "hər həftə", "every year"...).
@@ -121,6 +124,7 @@ const RESPONSE_SCHEMA = {
           date: { type: 'STRING' },
           time: { type: 'STRING' },
           remindAt: { type: 'STRING' },
+          remind2At: { type: 'STRING' },
           repeat: { type: 'STRING' },
           notes: { type: 'STRING' },
         },
@@ -142,6 +146,7 @@ function cleanTask(t: Record<string, unknown>, today: string) {
     date: isDate(t.date) ? t.date : today,
     time: isTime(t.time) ? t.time : '',
     remindAt: isDateTime(t.remindAt) ? t.remindAt : '',
+    remind2At: isDateTime(t.remindAt) && isDateTime(t.remind2At) ? t.remind2At : '',
     repeat: REPEATS.includes(String(t.repeat)) && t.repeat !== 'none' ? t.repeat : null,
     notes: String(t.notes ?? '').trim().slice(0, 2000),
   };

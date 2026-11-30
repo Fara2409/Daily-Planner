@@ -222,13 +222,19 @@ export default function Planner({ user, lang, setLang, t }) {
         // «Перенеси стрижку на воскресенье»: открываем дело с новой датой — человек проверяет и сохраняет.
         if (!target) return setError('v_not_found');
         const shiftDays = Math.round((fromISO(res.newDate) - fromISO(target.date)) / 86400000);
-        let remindAt = target.remindAt;
-        if (remindAt) {
-          // напоминание сдвигаем на столько же дней, время напоминания сохраняем
-          const [d, tm] = remindAt.split('T');
-          remindAt = `${toISO(addDays(fromISO(d), shiftDays))}T${tm}`;
-        }
-        const moved = { ...target, date: res.newDate, time: res.newTime || target.time, remindAt };
+        // напоминания сдвигаем на столько же дней, время напоминаний сохраняем
+        const shift = (at) => {
+          if (!at) return at;
+          const [d, tm] = at.split('T');
+          return `${toISO(addDays(fromISO(d), shiftDays))}T${tm}`;
+        };
+        const moved = {
+          ...target,
+          date: res.newDate,
+          time: res.newTime || target.time,
+          remindAt: shift(target.remindAt),
+          remind2At: shift(target.remind2At),
+        };
         setVoiceInfo({ transcript: res.transcript, total: 1, n: 1 });
         setEditing({ task: moved, isNew: false });
         setView('week');

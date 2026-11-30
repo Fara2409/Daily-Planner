@@ -18,6 +18,7 @@ const fromRow = (r) => ({
   date: r.date,
   time: r.time ? r.time.slice(0, 5) : '',
   remindAt: toLocalInput(r.remind_at),
+  remind2At: toLocalInput(r.remind2_at),
   snoozeAt: r.snooze_at ?? '',
   repeat: r.repeat,
   repeatUntil: r.repeat_until ?? '',
@@ -35,6 +36,8 @@ const toRow = (t) => ({
   // '2026-12-19T19:00' без пояса JavaScript понимает как местное время —
   // переводим его в точный момент (UTC), чтобы сервер знал, когда напомнить.
   remind_at: t.remindAt ? new Date(t.remindAt).toISOString() : null,
+  // второе напоминание — только вместе с первым
+  remind2_at: t.remindAt && t.remind2At ? new Date(t.remind2At).toISOString() : null,
   snooze_at: t.snoozeAt || null, // уже в формате ISO (точный момент)
   repeat: t.repeat || null,
   repeat_until: t.repeat && t.repeatUntil ? t.repeatUntil : null,

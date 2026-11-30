@@ -2,7 +2,15 @@
 // На этапе 3 его будет заполнять ИИ после голосовой фразы, а человек только проверит.
 import { useState } from 'react';
 import { REPEATS } from '../lib/recurrence.js';
-import { eveningBefore, todayISO, fromISO } from '../lib/dates.js';
+import { eveningBefore, todayISO, fromISO, pad } from '../lib/dates.js';
+
+// Второе напоминание по умолчанию: за час до времени дела, а если время не указано — в 09:00 в день дела.
+function defaultSecond(draft) {
+  if (!draft.time) return `${draft.date}T09:00`;
+  const d = new Date(`${draft.date}T${draft.time}`);
+  d.setHours(d.getHours() - 1);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 // Варианты «Отложить»: через час, вечером (19:00; если уже поздно — завтра), завтра утром (09:00).
 function snoozeOptions(t) {
@@ -28,7 +36,7 @@ export default function TaskForm({ task, isNew, t, names, onSave, onDelete, onCl
   const set = (field) => (e) => setDraft({ ...draft, [field]: e.target.value });
 
   const toggleReminder = (e) =>
-    setDraft({ ...draft, remindAt: e.target.checked ? eveningBefore(draft.date) : '' });
+    setDraft({ ...draft, remindAt: e.target.checked ? eveningBefore(draft.date) : '', remind2At: '' });
 
   const submit = (e) => {
     e.preventDefault();
@@ -126,9 +134,36 @@ export default function TaskForm({ task, isNew, t, names, onSave, onDelete, onCl
           {t('remind')}
         </label>
         {draft.remindAt && (
-          <>
+          <div className="reminders">
             <input type="datetime-local" value={draft.remindAt} onChange={set('remindAt')} />
-          </>
+            {draft.remind2At ? (
+              <div className="reminders__second">
+                <input
+                  type="datetime-local"
+                  value={draft.remind2At}
+                  onChange={set('remind2At')}
+                  aria-label={t('remind2')}
+                />
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label={t('remind2Remove')}
+                  title={t('remind2Remove')}
+                  onClick={() => setDraft({ ...draft, remind2At: '' })}
+                >
+                  ✕
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="link-btn reminders__add"
+                onClick={() => setDraft({ ...draft, remind2At: defaultSecond(draft) })}
+              >
+                + {t('remind2Add')}
+              </button>
+            )}
+          </div>
         )}
 
         <label>

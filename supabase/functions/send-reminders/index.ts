@@ -165,14 +165,21 @@ Deno.serve(async (req) => {
 
   const db = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey(), { auth: { persistSession: false } });
 
-  // 1) Забираем напоминания, которым пора сработать: обычные и отложенные.
-  const [regular, snoozed] = await Promise.all([db.rpc('claim_due_reminders'), db.rpc('claim_due_snoozes')]);
+  // 1) Забираем напоминания, которым пора сработать: основные, вторые и отложенные.
+  const [regular, second, snoozed] = await Promise.all([
+    db.rpc('claim_due_reminders'),
+    db.rpc('claim_due_reminders2'),
+    db.rpc('claim_due_snoozes'),
+  ]);
   if (regular.error || snoozed.error) {
     console.error('claim', regular.error ?? snoozed.error);
     return new Response('db error', { status: 500 });
   }
+  // Второе напоминание: если SQL 008 ещё не выполнен — просто пропускаем.
+  if (second.error) console.error('claim2', second.error);
   const tasks = [
     ...(regular.data as Due[]),
+    ...((second.data ?? []) as Due[]),
     ...(snoozed.data as Due[]).map((t) => ({ ...t, snooze: true })),
   ].filter((t) => !t.is_stale);
 

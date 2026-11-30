@@ -45,6 +45,7 @@ export function newTask(date) {
     date,            // 'YYYY-MM-DD' — день дела
     time: '',        // 'HH:MM' или '' — время дела, если есть
     remindAt: '',    // 'YYYY-MM-DDTHH:MM' или '' — когда напомнить
+    remind2At: '',   // второе напоминание (необязательно), в том же формате
     repeat: null,    // null | 'daily' | 'weekly' | 'monthly' | 'yearly'
     repeatUntil: '', // 'YYYY-MM-DD' — до какого дня действует повтор ('' = бессрочно)
     doneDates: [],   // дни, в которые дело отмечено выполненным
