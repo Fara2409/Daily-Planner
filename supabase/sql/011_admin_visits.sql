@@ -15,7 +15,7 @@ revoke all on public.app_admins from anon, authenticated;
 
 -- Вы — админ (по почте, с которой входите в приложение).
 insert into public.app_admins (user_id)
-  select id from auth.users where lower(email) = 'farxadeyvazov@gmail.com'
+  select id from auth.users where lower(email) = 'eyvazov-farxad1@mail.ru'
   on conflict do nothing;
 
 create or replace function public.is_app_admin()
