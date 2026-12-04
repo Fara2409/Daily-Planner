@@ -15,6 +15,8 @@ import SearchSheet from './components/SearchSheet.jsx';
 import FamilySheet from './components/FamilySheet.jsx';
 import JoinFamilySheet from './components/JoinFamilySheet.jsx';
 import { loadFamily, getPendingInvite } from './lib/family.js';
+import AdminSheet from './components/AdminSheet.jsx';
+import { isAdmin, logVisit } from './lib/admin.js';
 import { DEFAULT_SETTINGS, loadSettings } from './lib/settings.js';
 import { addDays, addMonths, fromISO, todayISO, toISO, weekDays } from './lib/dates.js';
 import { occursOn, isDone, nextOccurrence, badgeCount } from './lib/recurrence.js';
@@ -38,6 +40,8 @@ export default function Planner({ user, lang, setLang, t }) {
   const [family, setFamily] = useState(null);              // моя семья { id, name, members } или null
   const [familyOpen, setFamilyOpen] = useState(false);     // окно «Семья»
   const [joinToken, setJoinToken] = useState(getPendingInvite); // открыли ссылку-приглашение
+  const [admin, setAdmin] = useState(false);               // показывать ли кнопку «Админка»
+  const [adminOpen, setAdminOpen] = useState(false);
   const [cursor, setCursor] = useState(() => new Date()); // какую неделю/месяц показываем
   const [selected, setSelected] = useState(todayISO);      // выбранный день в режиме «Месяц»
   const [tasks, setTasks] = useState(null);                // null = ещё загружаем
@@ -91,6 +95,12 @@ export default function Planner({ user, lang, setLang, t }) {
     }
   }, [user.id]);
   useEffect(() => { reloadFamily(); }, [reloadFamily]);
+
+  // Визит (для статистики) и проверка, админ ли я — проверяет сервер.
+  useEffect(() => {
+    logVisit(lang);
+    isAdmin().then(setAdmin);
+  }, [user.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Участники по id: для кружков «Кто делает» и «✓ Айсель».
   const people = useMemo(
     () => Object.fromEntries((family?.members ?? []).map((m) => [m.userId, m])),
@@ -129,10 +139,11 @@ export default function Planner({ user, lang, setLang, t }) {
       if (document.visibilityState !== 'visible') return;
       load();
       reloadFamily();
+      logVisit(lang); // вернулись в приложение (сервер не посчитает повтор в течение 30 минут)
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [load, reloadFamily]);
+  }, [load, reloadFamily, lang]);
 
   // Число на иконке приложения: сколько дел осталось на сегодня + просроченные.
   useEffect(() => {
@@ -477,6 +488,9 @@ export default function Planner({ user, lang, setLang, t }) {
 
       <footer className="account">
         <span>{user.email}</span>
+        {admin && (
+          <button className="link-btn" onClick={() => setAdminOpen(true)}>📊 Админка</button>
+        )}
         <button className="link-btn" onClick={logout}>{t('signOut')}</button>
         <button className="link-btn link-btn--danger" onClick={() => setDeleting(true)}>{t('deleteAccount')}</button>
       </footer>
@@ -493,6 +507,8 @@ export default function Planner({ user, lang, setLang, t }) {
           onClose={() => setSettingsOpen(false)}
         />
       )}
+
+      {adminOpen && <AdminSheet onClose={() => setAdminOpen(false)} />}
 
       {familyOpen && (
         <FamilySheet
